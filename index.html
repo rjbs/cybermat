@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circuit Duel</title>
+<meta name="claude:search" content="A two-player circuit-board duel in the browser against a CPU opponent. Each side fires pulses down its own randomly wired traces, with forks, joins, dead ends and inverters, to paint a central column of cells red or blue; whoever holds more cells when time runs out wins. Real-time arcade strategy in the style of the transfer minigame from classic 8-bit robot shooters.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#e4efe6, #06180f); --ink: light-dark(#10261b, #dfeadf); --mute: light-dark(#4a6455, #8fa898); --field: light-dark(#ffffff, #0f2a1d); --line: light-dark(#a9c2b2, #24503a); }
+  :root[data-theme=light] { color-scheme: light; }
+  :root[data-theme=dark] { color-scheme: dark; }
+  * { box-sizing: border-box; min-width: 0; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 "Chakra Petch", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 16px; overflow-x: clip;
+  }
+  h1 { font-size: 32px; line-height: 1.05; margin: 4px 0 14px; width: min(960px, 100%); }
+  canvas { width: min(960px, 100%); aspect-ratio: 960 / 620; border-radius: 10px; box-shadow: 0 0 0 6px #6b4a2a, 0 10px 30px rgb(0 0 0 / .35); }
+  .panel { width: min(960px, 100%); display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 18px; }
+  label { display: flex; gap: 8px; align-items: center; }
+  select { background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 16px; min-height: 44px; }
+  select:focus-visible { outline: 2px solid #4b9dff; outline-offset: 2px; }
+  .help { width: min(960px, 100%); color: var(--mute); max-width: 70ch; align-self: center; }
+  .help b { color: var(--ink); }
+</style>
+</head>
+<body>
+<h1>Circuit duel</h1>
+<canvas id="board"></canvas>
+
+<div class="panel">
+  <label>CPU skill
+    <select id="skill">
+      <option value="easy">easy</option>
+      <option value="normal" selected>normal</option>
+      <option value="hard">hard</option>
+    </select>
+  </label>
+  <label>Your pulsers
+    <select id="your-shots">
+      <option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option>
+    </select>
+  </label>
+  <label>CPU pulsers
+    <select id="cpu-shots">
+      <option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option>
+    </select>
+  </label>
+</div>
+
+<div class="help">
+  <p>
+    <b>←/→</b> pick a side before the round starts (each side is wired differently) ·
+    <b>↑/↓</b> move · <b>Space</b> fire a pulse.
+  </p>
+  <p>
+    A pulse runs down your wiring and paints every center cell it reaches while it lasts;
+    cells keep their color afterward. <b>Forks</b> split a pulse, <b>joins</b> merge two
+    wires, <b>dead ends</b> swallow it, and diamond <b>inverters</b> flip it to your opponent's
+    color. When both colors hit a cell at once, it stalls on whatever it was.
+    Settings apply from the next round.
+  </p>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
