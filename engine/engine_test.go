@@ -156,7 +156,7 @@ func TestGeneratedLayouts(t *testing.T) {
 			for r := range all {
 				all[r] = Own
 			}
-			bounds := l.Propagate(all, nil)
+			bounds, _ := l.Propagate(all, [Stages][Rows]Power{})
 			for b, stage := range l.Stages {
 				for _, el := range stage {
 					if el.Kind != And {

@@ -77,18 +77,15 @@ func transfer(stage []Element, in [Rows]Power, latched *[Rows]Power) (out [Rows]
 
 // Propagate carries power from the edge to the center with no travel time,
 // as if every source were held on forever.  It's for analysis (layout
-// quality, CPU planning), not for play.  latched may be nil.
-func (l Layout) Propagate(sources [Rows]Power, latched *[Stages][Rows]Power) [Stages + 1][Rows]Power {
-	var scratch [Stages][Rows]Power
-	if latched != nil {
-		scratch = *latched
-	}
+// quality, CPU planning), not for play.  It starts from the given latch
+// state and also returns the latch state that results.
+func (l Layout) Propagate(sources [Rows]Power, latched [Stages][Rows]Power) ([Stages + 1][Rows]Power, [Stages][Rows]Power) {
 	var bounds [Stages + 1][Rows]Power
 	bounds[0] = sources
 	for b, stage := range l.Stages {
-		bounds[b+1] = transfer(stage, bounds[b], &scratch[b])
+		bounds[b+1] = transfer(stage, bounds[b], &latched[b])
 	}
-	return bounds
+	return bounds, latched
 }
 
 // generateLayout builds random wiring, stage by stage.  It tracks which rows
@@ -166,7 +163,8 @@ func (l Layout) usefulCells() int {
 	for r := range all {
 		all[r] = Own
 	}
-	center := l.Propagate(all, nil)[Stages]
+	bounds, _ := l.Propagate(all, [Stages][Rows]Power{})
+	center := bounds[Stages]
 	n := 0
 	for _, m := range center {
 		if m&Own != 0 {
