@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Circuit Duel</title>
-<meta name="claude:search" content="A two-player circuit-board duel in the browser against a CPU opponent. Each side fires pulses down its own randomly wired traces, with forks, joins, dead ends and inverters, to paint a central column of cells red or blue; whoever holds more cells when time runs out wins. Real-time arcade strategy in the style of the transfer minigame from classic 8-bit robot shooters.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -58,13 +57,17 @@
   </p>
   <p>
     A pulse runs down your wiring and paints every center cell it reaches while it lasts;
-    cells keep their color afterward. <b>Forks</b> split a pulse, <b>joins</b> merge two
-    wires, <b>dead ends</b> swallow it, and diamond <b>inverters</b> flip it to your opponent's
-    color. When both colors hit a cell at once, it stalls on whatever it was.
+    cells keep their color afterward. When both colors reach a cell at once, it stays as it was.
+  </p>
+  <p>
+    <b>Forks</b> (dot) split a pulse in two. <b>AND gates</b> (&amp;) pass power only while
+    both inputs are lit. <b>Latches</b> (triangle toward the center) stay lit for the rest of
+    the round once reached. <b>Dead ends</b> (triangle pointing back) swallow a pulse.
+    <b>Inverters</b> (square in your opponent's color) hand it to your opponent.
     Settings apply from the next round.
   </p>
 </div>
 
-<script type="module" src="src/main.js"></script>
+<script type="module" src="client.js"></script>
 </body>
 </html>
