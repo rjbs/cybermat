@@ -149,29 +149,38 @@ func TestCursorSpeedLimit(t *testing.T) {
 }
 
 func TestGeneratedLayouts(t *testing.T) {
-	for seed := uint64(1); seed <= 500; seed++ {
-		g := New(Options{Seed: seed})
-		for si, l := range g.Layouts {
-			var all [Rows]Power
-			for r := range all {
-				all[r] = Own
-			}
-			bounds, _ := l.Propagate(all, [Stages][Rows]Power{})
-			for b, stage := range l.Stages {
-				for _, el := range stage {
-					if el.Kind != And {
-						continue
-					}
-					for _, in := range el.From {
-						if bounds[b][in]&Theirs != 0 {
-							t.Fatalf("seed %d side %d: inverted input to AND at stage %d row %d", seed, si, b, in)
-						}
+	for wiring := range Wirings {
+		for seed := uint64(1); seed <= 300; seed++ {
+			checkLayouts(t, New(Options{Seed: seed, Wiring: wiring}), wiring)
+		}
+	}
+}
+
+// checkLayouts fails if either side of g has an inverted wire feeding an AND
+// gate, or too few cells it could ever claim.
+func checkLayouts(t *testing.T, g *Game, wiring string) {
+	t.Helper()
+	seed := g.Seed
+	for si, l := range g.Layouts {
+		var all [Rows]Power
+		for r := range all {
+			all[r] = Own
+		}
+		bounds, _ := l.Propagate(all, [Stages][Rows]Power{})
+		for b, stage := range l.Stages {
+			for _, el := range stage {
+				if el.Kind != And {
+					continue
+				}
+				for _, in := range el.From {
+					if bounds[b][in]&Theirs != 0 {
+						t.Fatalf("%s seed %d side %d: inverted input to AND at stage %d row %d", wiring, seed, si, b, in)
 					}
 				}
 			}
-			if n := l.usefulCells(); n < 7 {
-				t.Fatalf("seed %d side %d: only %d useful cells", seed, si, n)
-			}
+		}
+		if n := l.usefulCells(); n < 7 {
+			t.Fatalf("%s seed %d side %d: only %d useful cells", wiring, seed, si, n)
 		}
 	}
 }

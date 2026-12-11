@@ -71,7 +71,7 @@ connect();
 
 function newRound() {
   send({
-    type: 'newRound', skill: setting('skill'),
+    type: 'newRound', skill: setting('skill'), wiring: setting('wiring'),
     shots: [+setting('your-shots'), +setting('cpu-shots')],
   });
 }

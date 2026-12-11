@@ -76,16 +76,21 @@ type Game struct {
 }
 
 type Options struct {
-	Seed  uint64
-	Shots [2]int
+	Seed   uint64
+	Shots  [2]int
+	Wiring string // a key of Wirings; DefaultWiring if empty or unknown
 }
 
 func New(opt Options) *Game {
 	rng := rand.New(rand.NewPCG(opt.Seed, opt.Seed^0x9e3779b97f4a7c15))
+	density, ok := Wirings[opt.Wiring]
+	if !ok {
+		density = Wirings[DefaultWiring]
+	}
 	g := &Game{
 		Seed:    opt.Seed,
 		Phase:   Choose,
-		Layouts: [2]Layout{generateLayout(rng), generateLayout(rng)},
+		Layouts: [2]Layout{generateLayout(rng, density), generateLayout(rng, density)},
 		Shots:   opt.Shots,
 		SideOf:  [2]int{0, 1},
 	}

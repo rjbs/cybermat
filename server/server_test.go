@@ -75,7 +75,7 @@ func TestMatchFlow(t *testing.T) {
 		t.Fatalf("unexpected hello: %+v", hello)
 	}
 
-	c.send(clientMsg{Type: "newRound", Skill: "bogus", Shots: [2]int{99, 3}})
+	c.send(clientMsg{Type: "newRound", Skill: "bogus", Wiring: "bogus", Shots: [2]int{99, 3}})
 	round := await[roundMsg](c, "round", nil)
 	if len(round.Layouts[0].Stages) == 0 {
 		t.Fatal("round arrived without layouts")

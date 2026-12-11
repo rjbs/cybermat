@@ -51,11 +51,12 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 // clientMsg is everything a client may send.  Fields not used by a given
 // Type are ignored.
 type clientMsg struct {
-	Type  string `json:"type"` // newRound, side, start, move, fire
-	Row   int    `json:"row"`
-	Side  int    `json:"side"`
-	Skill string `json:"skill"`
-	Shots [2]int `json:"shots"`
+	Type   string `json:"type"` // newRound, side, start, move, fire
+	Row    int    `json:"row"`
+	Side   int    `json:"side"`
+	Skill  string `json:"skill"`
+	Shots  [2]int `json:"shots"`
+	Wiring string `json:"wiring"`
 }
 
 type rules struct {
@@ -66,6 +67,7 @@ type rules struct {
 	ChooseTicks int      `json:"chooseTicks"`
 	RoundTicks  int      `json:"roundTicks"`
 	Skills      []string `json:"skills"`
+	Wirings     []string `json:"wirings"`
 }
 
 type helloMsg struct {
@@ -113,6 +115,7 @@ type match struct {
 	game     *engine.Game
 	cpu      *engine.CPU
 	skill    string
+	wiring   string
 	shots    [2]int
 	doneFor  int
 	sentDone bool
@@ -166,6 +169,7 @@ func (m *match) run(ctx context.Context, conn *websocket.Conn) {
 			Rows: engine.Rows, Stages: engine.Stages, TickHz: engine.TickHz,
 			MoveTicks: engine.MoveTicks, ChooseTicks: engine.ChooseTicks,
 			RoundTicks: engine.RoundTicks, Skills: skills,
+			Wirings: []string{"simple", "normal", "busy"},
 		},
 	})
 
@@ -206,6 +210,7 @@ func (m *match) handle(ctx context.Context, msg clientMsg) {
 	case "newRound":
 		if g == nil || (g.Phase == engine.Done && g.Result.WinnerPlayer >= 0) {
 			m.skill, m.shots = validSkill(msg.Skill), [2]int{validShots(msg.Shots[0]), validShots(msg.Shots[1])}
+			m.wiring = validWiring(msg.Wiring)
 			m.newRound(ctx)
 		}
 	case "side":
@@ -234,6 +239,13 @@ func validSkill(s string) string {
 	return "normal"
 }
 
+func validWiring(w string) string {
+	if _, ok := engine.Wirings[w]; ok {
+		return w
+	}
+	return engine.DefaultWiring
+}
+
 func validShots(n int) int {
 	if n < 1 || n > 9 {
 		return 5
@@ -243,7 +255,7 @@ func validShots(n int) int {
 
 func (m *match) newRound(ctx context.Context) {
 	seed := rand.Uint64()
-	m.game = engine.New(engine.Options{Seed: seed, Shots: m.shots})
+	m.game = engine.New(engine.Options{Seed: seed, Shots: m.shots, Wiring: m.wiring})
 	m.cpu = engine.NewCPU(cpuPlayer, m.skill, seed^0x5851f42d4c957f2d)
 	m.doneFor, m.sentDone = 0, false
 	m.send(ctx, roundMsg{Type: "round", Layouts: m.game.Layouts})

@@ -88,11 +88,22 @@ func (l Layout) Propagate(sources [Rows]Power, latched [Stages][Rows]Power) ([St
 	return bounds, latched
 }
 
+// Wirings maps each named wiring density to a scale on how often anything
+// but a plain wire is placed.  At 1, roughly two rows in five get a feature
+// at each stage; at "simple", most rows get at most one across the board.
+var Wirings = map[string]float64{
+	"simple": 0.3,
+	"normal": 0.6,
+	"busy":   1.0,
+}
+
+const DefaultWiring = "simple"
+
 // generateLayout builds random wiring, stage by stage.  It tracks which rows
 // carry a wire at each boundary (so nothing starts from nowhere) and which
 // rows have passed an inverter (so that no AND gate ever receives an
 // inverted input, which would leave its output color ambiguous).
-func generateLayout(rng *rand.Rand) Layout {
+func generateLayout(rng *rand.Rand, density float64) Layout {
 	for {
 		l := Layout{}
 		var live, tainted [Rows]bool
@@ -113,10 +124,20 @@ func generateLayout(rng *rand.Rand) Layout {
 
 			for r := 0; r < Rows; {
 				pair := r+1 < Rows
-				roll := rng.Float64()
+
+				// Each applicable element claims its share of the roll in
+				// turn; whatever's left over is a plain wire.
+				roll, acc := rng.Float64(), 0.0
+				chance := func(p float64, applies bool) bool {
+					if !applies {
+						return false
+					}
+					acc += p * density
+					return roll < acc
+				}
 
 				if !live[r] {
-					if pair && live[r+1] && roll < 0.25 {
+					if chance(0.25, pair && live[r+1]) {
 						put(ForkAt(r, r+1), tainted[r+1])
 						r += 2
 					} else {
@@ -126,19 +147,19 @@ func generateLayout(rng *rand.Rand) Layout {
 				}
 
 				switch {
-				case pair && !live[r+1] && roll < 0.20:
+				case chance(0.20, pair && !live[r+1]):
 					put(ForkAt(r, r), tainted[r])
 					r += 2
-				case pair && live[r+1] && !tainted[r] && !tainted[r+1] && roll < 0.12:
+				case chance(0.12, pair && live[r+1] && !tainted[r] && !tainted[r+1]):
 					put(AndAt(r, r+rng.IntN(2)), false)
 					r += 2
-				case b > 0 && roll < 0.27:
+				case chance(0.07, b > 0):
 					put(DeadAt(r), false)
 					r++
-				case roll < 0.32:
+				case chance(0.05, true):
 					put(LatchAt(r), tainted[r])
 					r++
-				case roll < 0.39:
+				case chance(0.07, true):
 					put(InvertAt(r), true)
 					r++
 				default:
