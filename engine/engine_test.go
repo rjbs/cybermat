@@ -1,0 +1,188 @@
+package engine
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// in and want are row→power maps; unmentioned rows are unpowered.
+func checkTransfer(t *testing.T, name string, el Element, in, want map[int]Power) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		var bound, expect [Rows]Power
+		for r, m := range in {
+			bound[r] = m
+		}
+		for r, m := range want {
+			expect[r] = m
+		}
+		var latched [Rows]Power
+		if got := transfer([]Element{el}, bound, &latched); got != expect {
+			t.Errorf("got %v, want %v", got, expect)
+		}
+	})
+}
+
+func TestTransfer(t *testing.T) {
+	checkTransfer(t, "wire", WireAt(2), map[int]Power{2: Own}, map[int]Power{2: Own})
+	checkTransfer(t, "unpowered wire", WireAt(2), nil, nil)
+	checkTransfer(t, "inverter", InvertAt(2), map[int]Power{2: Own}, map[int]Power{2: Theirs})
+	checkTransfer(t, "dead end", DeadAt(2), map[int]Power{2: Own}, nil)
+	checkTransfer(t, "fork", ForkAt(2, 3), map[int]Power{3: Own}, map[int]Power{2: Own, 3: Own})
+	checkTransfer(t, "fork ignores other row", ForkAt(2, 3), map[int]Power{2: Own}, nil)
+	checkTransfer(t, "and, both inputs", AndAt(2, 3), map[int]Power{2: Own, 3: Own}, map[int]Power{3: Own})
+	checkTransfer(t, "and, one input", AndAt(2, 3), map[int]Power{2: Own}, nil)
+}
+
+func TestLatchStaysOn(t *testing.T) {
+	var latched [Rows]Power
+	stage := []Element{LatchAt(5)}
+	var on, off [Rows]Power
+	on[5] = Own
+	transfer(stage, on, &latched)
+	if got := transfer(stage, off, &latched); got[5] != Own {
+		t.Errorf("latch output after input dropped: got %v, want Own", got[5])
+	}
+}
+
+func straight() [][]Element {
+	stages := make([][]Element, Stages)
+	for b := range stages {
+		for r := 0; r < Rows; r++ {
+			stages[b] = append(stages[b], WireAt(r))
+		}
+	}
+	return stages
+}
+
+// replaced is straight wiring with the first stage's elements on the given
+// rows swapped for el.
+func replaced(el Element) [][]Element {
+	stages := straight()
+	occupied := map[int]bool{}
+	for _, r := range append(append([]int{}, el.From...), el.To...) {
+		occupied[r] = true
+	}
+	var first []Element
+	for _, old := range stages[0] {
+		if !occupied[old.From[0]] {
+			first = append(first, old)
+		}
+	}
+	stages[0] = append(first, el)
+	return stages
+}
+
+type shot struct{ side, row, at int }
+
+// afterShots plays a round with the given left-side wiring against straight
+// right-side wiring, all cells starting in the right side's color.  Shots
+// are fired from wherever the cursor is told to be, so travel time doesn't
+// figure in.  After `ticks` ticks of play, the center column should read
+// `want`, top to bottom, one digit per cell's color.
+func afterShots(t *testing.T, name string, left [][]Element, shots []shot, ticks int, want string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(Options{Seed: 1, Shots: [2]int{9, 9}})
+		g.Layouts = [2]Layout{{left}, {straight()}}
+		for r := range g.Cells {
+			g.Cells[r] = 1
+		}
+		g.Start(0)
+		for i := 0; i < ticks; i++ {
+			for _, s := range shots {
+				if s.at == i {
+					g.Sides[s.side].Cursor = s.row
+					g.Fire(s.side, s.row)
+				}
+			}
+			g.Step()
+		}
+		var got strings.Builder
+		for _, c := range g.Cells {
+			fmt.Fprint(&got, c)
+		}
+		if got.String() != want {
+			t.Errorf("cells: got %s, want %s", got.String(), want)
+		}
+	})
+}
+
+func TestRounds(t *testing.T) {
+	arrive := Stages*StageDelay + 1
+
+	afterShots(t, "pulse not arrived", straight(), []shot{{0, 3, 0}}, arrive-1, "111111111111")
+	afterShots(t, "pulse arrives", straight(), []shot{{0, 3, 0}}, arrive, "111011111111")
+	afterShots(t, "cell holds after pulse", straight(), []shot{{0, 3, 0}}, 200, "111011111111")
+
+	afterShots(t, "opposed pulses stall", straight(),
+		[]shot{{0, 3, 0}, {1, 3, 0}}, 30, "111111111111")
+	afterShots(t, "longer pulse wins after stall", straight(),
+		[]shot{{0, 3, 0}, {1, 3, 20}}, 100, "111111111111")
+
+	afterShots(t, "latch holds against later pulse", replaced(LatchAt(3)),
+		[]shot{{0, 3, 0}, {1, 3, 150}}, 250, "111011111111")
+	afterShots(t, "unlatched cell lost to later pulse", straight(),
+		[]shot{{0, 3, 0}, {1, 3, 150}}, 250, "111111111111")
+
+	afterShots(t, "and gate, one input", replaced(AndAt(3, 3)),
+		[]shot{{0, 3, 0}}, 40, "111111111111")
+	afterShots(t, "and gate, both inputs", replaced(AndAt(3, 3)),
+		[]shot{{0, 3, 0}, {0, 4, 2}}, 40, "111011111111")
+	afterShots(t, "inverter helps opponent", replaced(InvertAt(3)),
+		[]shot{{0, 3, 0}}, 40, "111111111111")
+}
+
+func TestCursorSpeedLimit(t *testing.T) {
+	g := New(Options{Seed: 1, Shots: [2]int{5, 5}})
+	g.MoveTo(0, 0)
+	g.MoveTo(0, Rows-1)
+	ticks := 0
+	for g.Sides[0].Cursor != Rows-1 {
+		g.Step()
+		ticks++
+	}
+	if want := (Rows-1-Rows/2-1)*MoveTicks + 1; ticks != want {
+		t.Errorf("reached bottom in %d ticks, want %d", ticks, want)
+	}
+}
+
+func TestGeneratedLayouts(t *testing.T) {
+	for seed := uint64(1); seed <= 500; seed++ {
+		g := New(Options{Seed: seed})
+		for si, l := range g.Layouts {
+			var all [Rows]Power
+			for r := range all {
+				all[r] = Own
+			}
+			bounds := l.Propagate(all, nil)
+			for b, stage := range l.Stages {
+				for _, el := range stage {
+					if el.Kind != And {
+						continue
+					}
+					for _, in := range el.From {
+						if bounds[b][in]&Theirs != 0 {
+							t.Fatalf("seed %d side %d: inverted input to AND at stage %d row %d", seed, si, b, in)
+						}
+					}
+				}
+			}
+			if n := l.usefulCells(); n < 7 {
+				t.Fatalf("seed %d side %d: only %d useful cells", seed, si, n)
+			}
+		}
+	}
+}
+
+func TestDeterministic(t *testing.T) {
+	a, b := New(Options{Seed: 42}), New(Options{Seed: 42})
+	if fmt.Sprint(a.Layouts, a.Cells) != fmt.Sprint(b.Layouts, b.Cells) {
+		t.Error("same seed gave different games")
+	}
+	c := New(Options{Seed: 43})
+	if fmt.Sprint(a.Layouts, a.Cells) == fmt.Sprint(c.Layouts, c.Cells) {
+		t.Error("different seeds gave the same game")
+	}
+}
