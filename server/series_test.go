@@ -209,3 +209,78 @@ func TestSees(t *testing.T) {
 	checkSees(t, "private, to the other", 0, true, 1, false)
 	checkSees(t, "private, to no one in particular", -1, true, 0, false)
 }
+
+// heard is a fixed game that remembers the last inputs it was stepped
+// with.
+type heard struct {
+	fixed
+	last [2]game.Input
+}
+
+func (h *heard) Step(in [2]game.Input) { h.fixed.Step(in); h.last = in }
+
+// afterDemo makes a series against the CPU (or between two people, if
+// people), asks it for a demo, has player 0 hold A throughout, and runs
+// it `steps` ticks.  It checks whether the demo began, then the phase,
+// the rounds played, the score, and whether the game ever heard player
+// 0's button.
+func afterDemo(t *testing.T, name string, people bool, info game.Info, steps int, wantBegan bool, wantPhase Phase, wantRounds int, wantWins [2]int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		var games []*heard
+		inner := info.New
+		info.New = func(seed uint64, o game.Options) game.Game {
+			h := &heard{fixed: *inner(seed, o).(*fixed)}
+			games = append(games, h)
+			return h
+		}
+		s := newSeries([]game.Info{info}, rand.New(rand.NewPCG(1, 2)), !people)
+		if began := s.attract(); began != wantBegan {
+			t.Fatalf("attract began: %v, want %v", began, wantBegan)
+		}
+		for range steps {
+			s.buttons(0, game.A)
+			s.step()
+		}
+		if s.phase != wantPhase || s.round != wantRounds || s.wins != wantWins {
+			t.Errorf("phase %s, %d rounds, wins %v; want %s, %d, %v",
+				s.phase, s.round, s.wins, wantPhase, wantRounds, wantWins)
+		}
+		for _, h := range games {
+			if h.last[0].Held != 0 {
+				t.Errorf("the game heard player 0 holding %b", h.last[0].Held)
+			}
+		}
+	})
+}
+
+func TestDemo(t *testing.T) {
+	round := introTicks + 10 + resultTicks
+	afterDemo(t, "plays on, scoring nothing", false, stub("a", 10, 0, 1000), 5*round+1, true, Intro, 6, [2]int{})
+	afterDemo(t, "a round is cut short", false, stub("a", 0, 0, 100*game.TickHz), introTicks+demoTicks, true, Result, 1, [2]int{})
+	afterDemo(t, "not between two people", true, stub("a", 10, 0, 1000), 10, false, Lobby, 0, [2]int{})
+}
+
+// checkLobby asks a series for a demo, if demo, runs it a little, then
+// asks it back to the lobby, and checks whether that worked and where the
+// series stands after.
+func checkLobby(t *testing.T, name string, demo bool, wantOK bool, wantPhase Phase) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{stub("a", 10, 0, 1000)})
+		if demo {
+			s.attract()
+		}
+		for range introTicks + 5 {
+			s.step()
+		}
+		if ok := s.lobby(); ok != wantOK || s.phase != wantPhase || s.demo {
+			t.Errorf("lobby %v, phase %s, demo %v; want %v, %s, false", ok, s.phase, s.demo, wantOK, wantPhase)
+		}
+	})
+}
+
+func TestLobby(t *testing.T) {
+	checkLobby(t, "ends a demo", true, true, Lobby)
+	checkLobby(t, "nothing to end", false, false, Lobby)
+}

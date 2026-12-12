@@ -11,7 +11,7 @@ import (
 // clientMsg is everything a client may send.  Fields not used by a given
 // Type are ignored.
 type clientMsg struct {
-	Type  string       `json:"type"` // buttons, start
+	Type  string       `json:"type"` // buttons, start, attract, lobby
 	Held  game.Buttons `json:"held"`
 	Skill int          `json:"skill"`
 	Only  string       `json:"only"` // play only this game, if set
@@ -53,6 +53,8 @@ type stateMsg struct {
 	// Winner is the last round's winner (-1 for a tie) in the result
 	// phase, and the series winner once it's over.
 	Winner int `json:"winner"`
+	// Demo is set while the series is an attract-mode demo.
+	Demo bool `json:"demo,omitempty"`
 }
 
 // match connects a series to the players' connections, until a human in
@@ -145,6 +147,14 @@ func (m *match) handle(player int, msg clientMsg) {
 		m.series.buttons(player, msg.Held)
 	case "start":
 		if m.series.start(player, msg.Skill, msg.Only) {
+			m.broadcast()
+		}
+	case "attract":
+		if m.series.attract() {
+			m.broadcast()
+		}
+	case "lobby":
+		if m.series.lobby() {
 			m.broadcast()
 		}
 	}

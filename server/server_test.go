@@ -132,3 +132,23 @@ func TestJoinUnknownRoom(t *testing.T) {
 		t.Error("error had no text")
 	}
 }
+
+// TestAttract asks a connection against the CPU for a demo, watches it
+// play a round through to the next, and sends it back to the lobby.
+func TestAttract(t *testing.T) {
+	c := testServer(t)("")
+	await[helloMsg](c, "hello", nil)
+
+	c.send(clientMsg{Type: "attract"})
+	st := await(c, "state", func(s stateMsg) bool { return s.Demo && s.Phase == Intro })
+	if st.Round != 1 || st.Limit > demoTicks {
+		t.Fatalf("demo opened with round %d, limit %d", st.Round, st.Limit)
+	}
+	st = await(c, "state", func(s stateMsg) bool { return s.Demo && s.Round == 2 })
+	if st.Wins != [2]int{} {
+		t.Errorf("demo scored %v", st.Wins)
+	}
+
+	c.send(clientMsg{Type: "lobby"})
+	await(c, "state", func(s stateMsg) bool { return s.Phase == Lobby && !s.Demo })
+}

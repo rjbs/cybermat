@@ -22,7 +22,8 @@ const (
 	host        = 0 // the player whose settings are used
 	winsNeeded  = 3
 	introTicks  = game.TickHz * 5 / 2
-	resultTicks = game.TickHz * 4 // the first 1.6 s show the game ending, before the card
+	resultTicks = game.TickHz * 4  // the first 1.6 s show the game ending, before the card
+	demoTicks   = game.TickHz * 20 // the longest a demo round may run
 )
 
 // series runs best-of-five series between two players: which game each
@@ -33,6 +34,9 @@ type series struct {
 	games []game.Info // what rounds are drawn from
 	rng   *rand.Rand
 	vsCPU bool // whether player 1 is the CPU
+	// demo is set while the series is an attract-mode demo: the CPU plays
+	// both seats, round after round, for no score, until asked to stop.
+	demo bool
 
 	skill int
 	only  string // the one game every round plays, if set
@@ -46,7 +50,7 @@ type series struct {
 
 	info *game.Info
 	g    game.Game
-	cpu  game.CPU
+	cpus [2]game.CPU // nil for a seat a person plays
 	// events gathers what the game reports happening, until it's taken.
 	events []game.Event
 
@@ -82,6 +86,40 @@ func (s *series) start(p, skill int, only string) bool {
 	return true
 }
 
+// attract begins an attract-mode demo, if the series is waiting for a start
+// and the other seat is the CPU's, and says whether it did.  A series
+// between two people never shows one: neither may have asked for it.
+func (s *series) attract() bool {
+	if !s.vsCPU || (s.phase != Lobby && s.phase != Over) {
+		return false
+	}
+	s.demo = true
+	s.wins, s.round, s.bag = [2]int{}, 0, nil
+	s.nextRound()
+	return true
+}
+
+// lobby ends a demo, going back to waiting for a start, and says whether
+// there was one to end.
+func (s *series) lobby() bool {
+	if !s.demo {
+		return false
+	}
+	s.demo = false
+	s.wins, s.round, s.info = [2]int{}, 0, nil
+	s.setPhase(Lobby)
+	return true
+}
+
+// limit is how long the round in play may run: its game's limit, or less
+// in a demo.
+func (s *series) limit() int {
+	if s.demo {
+		return min(s.info.Limit, demoTicks)
+	}
+	return s.info.Limit
+}
+
 func (s *series) byKey(key string) (game.Info, bool) {
 	for _, info := range s.games {
 		if info.Key == key {
@@ -94,7 +132,7 @@ func (s *series) byKey(key string) (game.Info, bool) {
 // pick chooses the next round's game.  Each game comes up once, in random
 // order, before any comes up again, and no game follows itself.
 func (s *series) pick() game.Info {
-	if info, ok := s.byKey(s.only); ok {
+	if info, ok := s.byKey(s.only); ok && !s.demo {
 		return info
 	}
 	if len(s.bag) == 0 {
@@ -124,9 +162,14 @@ func (s *series) nextRound() {
 	seed := s.rng.Uint64()
 	s.info = &info
 	s.g = info.New(seed, game.Options{Behind: s.behind()})
-	s.cpu = nil
-	if s.vsCPU {
-		s.cpu = info.CPU(s.g, 1, s.skill, seed^0x5851f42d4c957f2d)
+	s.cpus = [2]game.CPU{}
+	switch {
+	case s.demo:
+		for p := range s.cpus {
+			s.cpus[p] = info.CPU(s.g, p, game.Normal, seed^uint64(p+1)*0x5851f42d4c957f2d)
+		}
+	case s.vsCPU:
+		s.cpus[1] = info.CPU(s.g, 1, s.skill, seed^0x5851f42d4c957f2d)
 	}
 	s.round++
 	s.setPhase(Intro)
@@ -149,7 +192,7 @@ func (s *series) step() {
 		s.play()
 	case Result:
 		if s.tick >= resultTicks {
-			if w := s.winner; w >= 0 && s.wins[w] >= winsNeeded {
+			if w := s.winner; !s.demo && w >= 0 && s.wins[w] >= winsNeeded {
 				s.setPhase(Over)
 			} else {
 				s.nextRound()
@@ -163,22 +206,24 @@ func (s *series) play() {
 	for p := range in {
 		in[p] = game.Input{Held: s.held[p], Pressed: s.pressed[p]}
 	}
-	if s.cpu != nil {
-		in[1] = s.cpu.Think(s.g)
+	for p, c := range s.cpus {
+		if c != nil {
+			in[p] = c.Think(s.g)
+		}
 	}
 	s.pressed = [2]game.Buttons{}
 	s.g.Step(in)
 	s.events = append(s.events, game.EventsOf(s.g)...)
 
 	r := s.g.Result()
-	if !r.Done && s.tick >= s.info.Limit {
+	if !r.Done && s.tick >= s.limit() {
 		r = game.Tie
 	}
 	if !r.Done {
 		return
 	}
 	s.winner = r.Winner
-	if r.Winner >= 0 {
+	if r.Winner >= 0 && !s.demo {
 		s.wins[r.Winner]++
 	}
 	s.setPhase(Result)
@@ -200,10 +245,10 @@ func (s *series) takeEvents() []game.Event {
 func (s *series) state() stateMsg {
 	st := stateMsg{
 		Type: "state", Phase: s.phase, Tick: s.tick, Round: s.round,
-		Wins: s.wins, Winner: s.winner,
+		Wins: s.wins, Winner: s.winner, Demo: s.demo,
 	}
 	if s.info != nil && s.phase != Lobby {
-		st.Game, st.Limit, st.View = s.info.Key, s.info.Limit, s.g.View()
+		st.Game, st.Limit, st.View = s.info.Key, s.limit(), s.g.View()
 		if s.fresh() {
 			st.Setup = game.SetupOf(s.g)
 		}
