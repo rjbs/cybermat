@@ -11,6 +11,7 @@
   --p1: #3ccfe6;
   --glass: #0c0b16;
   --font: "Chakra Petch", ui-monospace, monospace;
+  --bar: 60px; /* the header bar's height */
 }
 
 * { box-sizing: border-box; }
@@ -69,7 +70,8 @@ code, kbd {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 28px;
+  min-height: var(--bar);
+  padding: 10px 28px;
   background: rgb(12 11 22 / .92);
   border-bottom: 1px solid var(--dim);
   backdrop-filter: blur(4px);
@@ -103,7 +105,10 @@ main { width: min(1120px, 100% - 40px); margin: 0 auto; }
   grid-template-columns: 1.2fr 1fr;
   gap: 40px;
   align-items: center;
-  min-height: 74vh;
+  /* The hero fills the first screen, below the bar, so the next section
+     starts just out of sight and arrives as you scroll. */
+  min-height: calc(100vh - var(--bar));
+  min-height: calc(100svh - var(--bar));
   padding: 40px 0;
 }
 .kicker {
