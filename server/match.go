@@ -22,7 +22,8 @@ type helloMsg struct {
 	Type       string `json:"type"`
 	Player     int    `json:"player"`
 	Opponent   string `json:"opponent"`
-	Host       bool   `json:"host"` // whether this player's settings are used
+	VsCPU      bool   `json:"vsCPU"` // whether the opponent is the CPU
+	Host       bool   `json:"host"`  // whether this player's settings are used
 	TickHz     int    `json:"tickHz"`
 	IntroTicks int    `json:"introTicks"`
 	// Games are every game the player may be shown, demos included, and
@@ -58,6 +59,8 @@ type stateMsg struct {
 	Winner int `json:"winner"`
 	// Demo is set while the series is an attract-mode demo.
 	Demo bool `json:"demo,omitempty"`
+	// Names are what the two CPUs of a demo go by.
+	Names []string `json:"names,omitempty"`
 	// Wall is the machine wall, once a series has begun: each machine's
 	// game and owner (-1 for none).  Picker is who picks the next machine,
 	// Cursor the machine they're pointing at, Chosen the one being played
@@ -116,10 +119,10 @@ func (m *match) run() {
 		}
 		opponent := "THEM"
 		if m.series.vsCPU {
-			opponent = "CPU"
+			opponent = m.series.cpuName
 		}
 		p.send(helloMsg{
-			Type: "hello", Player: player, Opponent: opponent, Host: player == host,
+			Type: "hello", Player: player, Opponent: opponent, VsCPU: m.series.vsCPU, Host: player == host,
 			TickHz: game.TickHz, IntroTicks: introTicks,
 			Games: m.shown(), Playable: keys(m.series.games),
 		})

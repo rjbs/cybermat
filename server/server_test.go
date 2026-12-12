@@ -87,7 +87,7 @@ func TestCPUSeries(t *testing.T) {
 	c := testServer(t)("")
 
 	hello := await[helloMsg](c, "hello", nil)
-	if hello.Player != 0 || hello.Opponent != "CPU" || len(hello.Games) == 0 {
+	if hello.Player != 0 || !hello.VsCPU || !slices.Contains(cpuNames, hello.Opponent) || len(hello.Games) == 0 {
 		t.Fatalf("unexpected hello: %+v", hello)
 	}
 

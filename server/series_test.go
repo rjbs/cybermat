@@ -517,3 +517,34 @@ func TestStartPress(t *testing.T) {
 	checkStartPress(t, "space to start", game.A)
 	checkStartPress(t, "nothing held", 0)
 }
+
+// checkNames makes a series, against the CPU or not, optionally starts a
+// demo, and checks how many CPU names it has: one for the opponent, if
+// it's the CPU, and two different ones in a demo, all from cpuNames.
+func checkNames(t *testing.T, name string, vsCPU, demo bool, wantOpponent bool, wantDemo int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := newSeries([]game.Info{stub("a", 10, 0, 100)}, rand.New(rand.NewPCG(1, 2)), vsCPU)
+		if demo {
+			s.attract()
+		}
+		names := s.state().Names
+		if (s.cpuName != "") != wantOpponent || len(names) != wantDemo {
+			t.Fatalf("opponent %q, demo names %v; want opponent %v, %d demo names", s.cpuName, names, wantOpponent, wantDemo)
+		}
+		for _, n := range append(names, s.cpuName) {
+			if n != "" && !slices.Contains(cpuNames, n) {
+				t.Errorf("%q isn't a CPU name", n)
+			}
+		}
+		if len(names) == 2 && names[0] == names[1] {
+			t.Errorf("both demo CPUs are %s", names[0])
+		}
+	})
+}
+
+func TestNames(t *testing.T) {
+	checkNames(t, "against the CPU", true, false, true, 0)
+	checkNames(t, "a demo", true, true, true, 2)
+	checkNames(t, "between people", false, false, false, 0)
+}

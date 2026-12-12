@@ -63,6 +63,10 @@ type series struct {
 	// demo is set while the series is an attract-mode demo: the CPU plays
 	// both seats, round after round, for no score, until asked to stop.
 	demo bool
+	// cpuName is what the CPU goes by against a person, and demoNames what
+	// the two CPUs of the current demo go by.
+	cpuName   string
+	demoNames []string
 
 	skill int
 	only  string // the one game every machine runs, if set
@@ -93,7 +97,11 @@ type series struct {
 }
 
 func newSeries(games []game.Info, rng *rand.Rand, vsCPU bool) *series {
-	return &series{games: games, demos: games, rng: rng, vsCPU: vsCPU, skill: game.Normal, phase: Lobby, chosen: -1}
+	s := &series{games: games, demos: games, rng: rng, vsCPU: vsCPU, skill: game.Normal, phase: Lobby, chosen: -1}
+	if vsCPU {
+		s.cpuName = pickNames(rng, 1)[0]
+	}
+	return s
 }
 
 // buttons records what player p is holding now.  Anything newly down
@@ -145,6 +153,7 @@ func (s *series) attract() bool {
 		return false
 	}
 	s.demo = true
+	s.demoNames = pickNames(s.rng, 2)
 	s.reset()
 	s.nextRound(s.draw())
 	return true
@@ -508,6 +517,9 @@ func (s *series) state() stateMsg {
 	st := stateMsg{
 		Type: "state", Phase: s.phase, Tick: s.tick, Round: s.round,
 		Wins: s.wins, Winner: s.winner, Demo: s.demo,
+	}
+	if s.demo {
+		st.Names = s.demoNames
 	}
 	if !s.demo && s.phase != Lobby {
 		st.Wall = slices.Clone(s.wall[:])

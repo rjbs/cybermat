@@ -82,7 +82,7 @@ const handlers = {
     view.me = m.player;
     view.names = m.player === 0 ? ['YOU', m.opponent] : [m.opponent, 'YOU'];
     view.notice = mode.cpu ? view.notice : '';
-    view.status = m.opponent === 'CPU' ? 'Space to start' : 'Opponent here — Space to start';
+    view.status = m.vsCPU ? 'Space to start' : 'Opponent here — Space to start';
     showInvite(null);
 
     const only = $('only');
@@ -92,7 +92,7 @@ const handlers = {
     only.value = chosen;
     for (const id of ['skill', 'only']) $(id).disabled = !m.host;
     $('settings-note').hidden = m.host;
-    $('skill-label').hidden = m.opponent !== 'CPU';
+    $('skill-label').hidden = !m.vsCPU;
 
     for (const g of m.games) {
       import(`./games/${g.key}.js`).then(mod => { renderers[g.key] = mod; });
@@ -244,7 +244,7 @@ resize();
 // seats is who's at each seat, for drawing: in a demo, the CPU at both,
 // and no one watching is either.
 function seats() {
-  return view.state?.demo ? { me: -1, names: ['CPU', 'CPU'] } : { me: view.me, names: view.names };
+  return view.state?.demo ? { me: -1, names: view.state.names ?? ['CPU', 'CPU'] } : { me: view.me, names: view.names };
 }
 
 // idleCheck asks for an attract-mode demo once the title, or the end of a
