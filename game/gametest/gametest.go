@@ -30,10 +30,47 @@ func Play(info game.Info, seed uint64, skills [2]int) (game.Result, int) {
 	return game.Tie, info.Limit
 }
 
-// CheckRounds plays CPU rounds over seeds 1 through n and fails if any
-// round's view won't encode, if replaying a seed gives a different result,
-// or if more than maxTieShare of the rounds end tied.  It logs how the
-// rounds went, for tuning.
+// Round is one CPU round recorded for checking a game's renderer: the
+// setup, views from across the round including its last, and everything
+// the game reported happening.
+type Round struct {
+	Game   string       `json:"game"`
+	Setup  any          `json:"setup"`
+	Views  []any        `json:"views"`
+	Events []game.Event `json:"events"`
+}
+
+// Sample plays a round of info's game between two Normal CPUs and records
+// it, keeping about every keep'th view.
+func Sample(info game.Info, seed uint64, keep int) Round {
+	g := info.New(seed, game.Options{Behind: -1})
+	var cpus [2]game.CPU
+	for p := range cpus {
+		cpus[p] = info.CPU(g, p, game.Normal, seed+uint64(p)+1)
+	}
+	r := Round{Game: info.Key, Setup: game.SetupOf(g), Views: []any{g.View()}}
+	for tick := 1; tick <= info.Limit; tick++ {
+		var in [2]game.Input
+		for p, c := range cpus {
+			in[p] = c.Think(g)
+		}
+		g.Step(in)
+		r.Events = append(r.Events, game.EventsOf(g)...)
+		done := g.Result().Done
+		if done || tick%keep == 0 || tick == info.Limit {
+			r.Views = append(r.Views, g.View())
+		}
+		if done {
+			break
+		}
+	}
+	return r
+}
+
+// CheckRounds plays CPU rounds over seeds 1 through n and fails if
+// replaying a seed gives a different result, if more than maxTieShare of
+// the rounds end tied, or if a round's views, setup or events won't
+// encode.  It logs how the rounds went, for tuning.
 func CheckRounds(t *testing.T, info game.Info, n int, skills [2]int, maxTieShare float64) {
 	t.Helper()
 	var wins [2]int
@@ -56,8 +93,7 @@ func CheckRounds(t *testing.T, info game.Info, n int, skills [2]int, maxTieShare
 		t.Errorf("%s: %.0f%% of rounds tied, want at most %.0f%%", info.Key, share*100, maxTieShare*100)
 	}
 
-	g := info.New(1, game.Options{Behind: -1})
-	if _, err := json.Marshal(g.View()); err != nil {
-		t.Errorf("%s: view won't encode: %v", info.Key, err)
+	if _, err := json.Marshal(Sample(info, 1, 1)); err != nil {
+		t.Errorf("%s: round won't encode: %v", info.Key, err)
 	}
 }
