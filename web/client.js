@@ -13,6 +13,7 @@
 // short to notice.
 
 import * as sound from './sound.js';
+import * as net from './netstats.js';
 import { drawWall } from './wall.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
@@ -48,6 +49,7 @@ const view = {
   idleSince: 0, // when anything last happened, for starting a demo
   setup: null, // the round's setup, if its game sends one
   recent: [], // the game's recent events, each stamped with when it came
+  net: false, // whether the network overlay is showing
 };
 const renderers = {};
 let ws = null;
@@ -126,6 +128,7 @@ function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${q}`);
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
+    net.message(m, e.data.length, performance.now(), m.phase === 'play' || m.phase === 'pick');
     handlers[m.type]?.(m);
   };
   ws.onclose = () => {
@@ -157,6 +160,7 @@ function switchTo(newMode) {
 }
 
 connect();
+setInterval(() => net.ping(send), 1000);
 
 $('play-cpu').addEventListener('click', e => { e.currentTarget.blur(); switchTo({ cpu: true }); });
 $('play-friend').addEventListener('click', e => { e.currentTarget.blur(); switchTo({ host: true }); });
@@ -195,6 +199,11 @@ addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;
   if (e.code === 'KeyF') {
     toggleFullScreen();
+    return;
+  }
+  if (e.code === 'Backquote') {
+    e.preventDefault();
+    view.net = !view.net;
     return;
   }
   if (e.code === 'KeyM') {
@@ -468,6 +477,7 @@ function frame() {
     if (st.phase === 'over') drawOver(st);
     if (view.notice && !live && !st.demo) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
   }
+  if (view.net) net.draw(ctx, !!st?.demo);
   idleCheck();
   scanlines(ctx, W, H);
   requestAnimationFrame(frame);
