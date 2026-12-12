@@ -73,6 +73,7 @@ const handlers = {
   },
   round(m) {
     view.layouts = m.layouts;
+    view.hasLed = false;
     view.mySide = null;
     doneAt = null;
   },
@@ -85,6 +86,10 @@ const handlers = {
       view.myCursor = m.sides[side].cursor;
     }
     if (m.phase === 'done' && doneAt === null) doneAt = performance.now();
+    if (m.phase === 'play' && !view.hasLed) {
+      const mine = m.cells.filter(c => c === 0).length;
+      view.hasLed = mine * 2 !== m.cells.length;
+    }
   },
   left(m) { view.notice = m.text; },
   error(m) { view.notice = m.text; },

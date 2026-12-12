@@ -3,11 +3,11 @@
 
 export const COLORS = ['#ff5436', '#4b9dff'];
 
-const W = 960, H = 650;
+const W = 960, H = 640;
 const BG = '#0c3326', DIM = '#6b4a2a', BOTH = '#fff7e0', TEXT = '#e8f0e4';
 const FONT = '"Chakra Petch", ui-monospace, monospace';
 
-const TOP = 130, ROW_H = 38;
+const TOP = 120, ROW_H = 38;
 const CELL_W = 56, CX = W / 2;
 const EDGE_X = 120;
 const INNER_X = CX - CELL_W / 2;
@@ -166,18 +166,19 @@ export function makeRenderer(canvas) {
     const c = [0, 0];
     for (const color of state.cells) c[color]++;
 
-    // The leader box, two rows tall, sits atop the column in the color
-    // that holds more cells, and flickers like a contested cell on a tie.
+    // The leader box sits atop the column in the color that holds more
+    // cells.  It stays black until someone first takes the lead, and after
+    // that flickers like a contested cell whenever the count is tied.
     const tied = c[0] === c[1];
     const lead = c[0] > c[1] ? 0 : 1;
-    const boxTop = TOP - 2 * ROW_H - 4;
-    ctx.fillStyle = COLORS[tied ? flicker : lead];
-    ctx.globalAlpha = tied ? 0.7 : 1;
-    ctx.fillRect(INNER_X + 2, boxTop, CELL_W - 4, 2 * ROW_H - 6);
+    const boxH = 40, boxTop = TOP - boxH - 6;
+    ctx.fillStyle = !view.hasLed ? '#000' : COLORS[tied ? flicker : lead];
+    ctx.globalAlpha = view.hasLed && tied ? 0.7 : 1;
+    ctx.fillRect(INNER_X + 2, boxTop, CELL_W - 4, boxH);
     ctx.globalAlpha = 1;
     ctx.strokeStyle = TEXT;
     ctx.lineWidth = 2;
-    ctx.strokeRect(INNER_X - 1, boxTop - 3, CELL_W + 2, 2 * ROW_H);
+    ctx.strokeRect(INNER_X - 1, boxTop - 3, CELL_W + 2, boxH + 6);
 
     const y = TOP + view.rows * ROW_H + 26;
     text(`${c[0]}`, CX - 20, y, { color: COLORS[0], size: 22, weight: 700 });
