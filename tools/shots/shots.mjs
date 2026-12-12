@@ -36,10 +36,10 @@ if (process.env.FONTS) {
 }
 
 const MOMENTS = {
-  transfer: 0.7, pong: 0.35, cycles: 0.6, combat: 0.95, lander: 0.55, frogger: 0.5,
-  stack: 0.7, gorillas: 0.4, gunfight: 0.95, joust: 0.6, spacewar: 0.3, pipes: 0.6,
-  jezz: 0.6, inertia: 0.5, memory: 0.6, simon: 0.5, virus: 0.6, pests: 0.5,
-  cubes: 0.6, net: 0.55, lanes: 0.45,
+  circuitduel: 0.7, volley: 0.35, lightline: 0.6, tankduel: 0.95, touchdown: 0.55, crossing: 0.5,
+  stackdown: 0.7, skyline: 0.4, showdown: 0.95, updraft: 0.6, gravitywell: 0.3, coolant: 0.6,
+  partition: 0.6, momentum: 0.5, recall: 0.6, echo: 0.5, antivirus: 0.6, pestcontrol: 0.5,
+  ziggurat: 0.6, patchbay: 0.55, gridlock: 0.45,
 };
 const SCALE = 2;
 const NAMES = ['YOU', 'SUDZ-80'];
@@ -108,7 +108,7 @@ if (process.env.ONLY) process.exit(0);
 
 // The wall, mid-series, with the person picking.
 {
-  const keys = ['lander', 'cubes', 'combat', 'stack', 'pests', 'memory', 'lanes', 'joust', 'net'];
+  const keys = ['touchdown', 'ziggurat', 'tankduel', 'stackdown', 'pestcontrol', 'recall', 'gridlock', 'updraft', 'patchbay'];
   const owners = [0, -1, 1, -1, 0, -1, 1, -1, -1];
   const st = { phase: 'pick', picker: 0, cursor: 8, wall: keys.map((key, i) => ({ key, owner: owners[i] })) };
   const [c, ctx] = canvas(W, H);

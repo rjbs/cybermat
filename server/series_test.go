@@ -88,10 +88,10 @@ func afterStarts(t *testing.T, name string, from []int, only string, wantOnly st
 }
 
 func TestStart(t *testing.T) {
-	afterStarts(t, "host picks the game", []int{host}, "pong", "pong", Pick)
-	afterStarts(t, "guest can start, but not pick", []int{1}, "pong", "", Pick)
+	afterStarts(t, "host picks the game", []int{host}, "volley", "volley", Pick)
+	afterStarts(t, "guest can start, but not pick", []int{1}, "volley", "", Pick)
 	afterStarts(t, "unknown game means all", []int{host}, "nope", "", Pick)
-	afterStarts(t, "a running series ignores starts", []int{host, host}, "pong", "pong", Pick)
+	afterStarts(t, "a running series ignores starts", []int{host, host}, "volley", "volley", Pick)
 }
 
 // checkPressed sends button states in turn, with no tick between, and

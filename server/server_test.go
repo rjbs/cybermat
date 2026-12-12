@@ -91,13 +91,13 @@ func TestCPUSeries(t *testing.T) {
 		t.Fatalf("unexpected hello: %+v", hello)
 	}
 
-	c.send(clientMsg{Type: "start", Only: "pong"})
+	c.send(clientMsg{Type: "start", Only: "volley"})
 	st := await[stateMsg](c, "state", func(s stateMsg) bool { return s.Phase == Pick })
-	if len(st.Wall) != machines || st.Wall[0].Key != "pong" || st.Chosen != -1 {
+	if len(st.Wall) != machines || st.Wall[0].Key != "volley" || st.Chosen != -1 {
 		t.Fatalf("series opened with %+v", st)
 	}
 	st = await(c, "state", func(s stateMsg) bool { return s.Phase == Intro })
-	if st.Game != "pong" || st.Round != 1 || st.View == nil || st.Chosen < 0 {
+	if st.Game != "volley" || st.Round != 1 || st.View == nil || st.Chosen < 0 {
 		t.Fatalf("first round opened with %+v", st)
 	}
 	await(c, "state", func(s stateMsg) bool { return s.Phase == Play })
@@ -196,7 +196,7 @@ func TestPing(t *testing.T) {
 		t.Errorf("pong carried %v, want 1234.5", p.T)
 	}
 
-	c.send(clientMsg{Type: "start", Only: "pong"})
+	c.send(clientMsg{Type: "start", Only: "volley"})
 	a := await(c, "state", func(s stateMsg) bool { return s.Phase == Play })
 	b := await[stateMsg](c, "state", nil)
 	if a.Seq < 1 || b.Seq <= a.Seq {

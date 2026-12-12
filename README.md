@@ -27,9 +27,9 @@ offered in the Games menu.  To keep games out of the attract-mode demos,
 use `-skip-demo`.  The two are independent, so a game still in development
 can stay out of play but turn up in demos to tease, or the other way round:
 
-    go run ./cmd/cybermat -skip cubes               # in demos, not in play
-    go run ./cmd/cybermat -skip cubes -skip-demo cubes  # nowhere
-    go run ./cmd/cybermat -skip-demo memory         # in play, not in demos
+    go run ./cmd/cybermat -skip ziggurat                      # in demos, not in play
+    go run ./cmd/cybermat -skip ziggurat -skip-demo ziggurat  # nowhere
+    go run ./cmd/cybermat -skip-demo recall                   # in play, not in demos
 
 An unknown key is an error, so a typo can't quietly leave a game in.
 
@@ -47,9 +47,9 @@ address they can reach, since the link uses whatever address you opened.
   happenings that the client sounds and marks.  `game/gametest` has checks
   every minigame should pass.
 - `games/` — the minigames, one package each, and the list a series draws
-  from.  `games/pong` is the simplest, and the model for the others.
-  `games/transfer` adapts Circuit Duel, whose rules live in its `engine/`.
-- `games/transfer/engine/` — Circuit Duel's rules, wiring generation, and
+  from.  `games/volley` is the simplest, and the model for the others.
+  `games/circuitduel` adapts Circuit Duel, whose rules live in its `engine/`.
+- `games/circuitduel/engine/` — Circuit Duel's rules, wiring generation, and
   CPU player, after the transfer game in *Paradroid*.
 - `server/` — series against the CPU or between two players paired by
   invite link.  `series.go` has the rules of a series, apart from any
@@ -64,7 +64,7 @@ address they can reach, since the link uses whatever address you opened.
 Write a package under `games/` exporting a `game.Info`, with a CPU player
 and a test that calls `gametest.CheckRounds`.  Put what's fixed for the
 round, and any size or limit the renderer needs, in its setup, and report
-what happens as events; `games/pong` shows both.  Add a renderer in
+what happens as events; `games/volley` shows both.  Add a renderer in
 `web/games/` named for its key, drawing with `style.js` from the view and
 `frame.setup`, and add the game to `games.All`.
 

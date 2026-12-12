@@ -39,8 +39,12 @@ func main() {
 	flag.Parse()
 
 	if *list {
+		width := 0
 		for _, g := range games.All {
-			fmt.Printf("%-10s %s\n", g.Key, g.Name)
+			width = max(width, len(g.Key))
+		}
+		for _, g := range games.All {
+			fmt.Printf("%-*s  %s\n", width, g.Key, g.Name)
 		}
 		return
 	}

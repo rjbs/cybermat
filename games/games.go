@@ -6,53 +6,53 @@ import (
 	"slices"
 
 	"cybermat/game"
-	"cybermat/games/combat"
-	"cybermat/games/cubes"
-	"cybermat/games/cycles"
-	"cybermat/games/frogger"
-	"cybermat/games/gorillas"
-	"cybermat/games/gunfight"
-	"cybermat/games/inertia"
-	"cybermat/games/jezz"
-	"cybermat/games/joust"
-	"cybermat/games/lander"
-	"cybermat/games/lanes"
-	"cybermat/games/memory"
-	"cybermat/games/missile"
-	"cybermat/games/net"
-	"cybermat/games/pests"
-	"cybermat/games/pipes"
-	"cybermat/games/pong"
-	"cybermat/games/simon"
-	"cybermat/games/spacewar"
-	"cybermat/games/stack"
-	"cybermat/games/transfer"
-	"cybermat/games/virus"
+	"cybermat/games/antivirus"
+	"cybermat/games/bastion"
+	"cybermat/games/circuitduel"
+	"cybermat/games/coolant"
+	"cybermat/games/crossing"
+	"cybermat/games/echo"
+	"cybermat/games/gravitywell"
+	"cybermat/games/gridlock"
+	"cybermat/games/lightline"
+	"cybermat/games/momentum"
+	"cybermat/games/partition"
+	"cybermat/games/patchbay"
+	"cybermat/games/pestcontrol"
+	"cybermat/games/recall"
+	"cybermat/games/showdown"
+	"cybermat/games/skyline"
+	"cybermat/games/stackdown"
+	"cybermat/games/tankduel"
+	"cybermat/games/touchdown"
+	"cybermat/games/updraft"
+	"cybermat/games/volley"
+	"cybermat/games/ziggurat"
 )
 
 var All = []game.Info{
-	transfer.Info,
-	pong.Info,
-	cycles.Info,
-	combat.Info,
-	lander.Info,
-	frogger.Info,
-	stack.Info,
-	gorillas.Info,
-	gunfight.Info,
-	joust.Info,
-	spacewar.Info,
-	pipes.Info,
-	jezz.Info,
-	inertia.Info,
-	memory.Info,
-	simon.Info,
-	virus.Info,
-	pests.Info,
-	cubes.Info,
-	net.Info,
-	lanes.Info,
-	missile.Info,
+	circuitduel.Info,
+	volley.Info,
+	lightline.Info,
+	tankduel.Info,
+	touchdown.Info,
+	crossing.Info,
+	stackdown.Info,
+	skyline.Info,
+	showdown.Info,
+	updraft.Info,
+	gravitywell.Info,
+	coolant.Info,
+	partition.Info,
+	momentum.Info,
+	recall.Info,
+	echo.Info,
+	antivirus.Info,
+	pestcontrol.Info,
+	ziggurat.Info,
+	patchbay.Info,
+	gridlock.Info,
+	bastion.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
