@@ -279,9 +279,11 @@ function drawDemo() {
 }
 
 // playable is the games a series may draw, of those in a hello; the rest
-// are only for demos, and aren't offered or listed.
+// are only for demos, and aren't offered or listed.  They're in order
+// of name, as they're listed.
 function playable(hello) {
-  return hello.games.filter(g => hello.playable.includes(g.key));
+  return hello.games.filter(g => hello.playable.includes(g.key))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function gameInfo(key) {
