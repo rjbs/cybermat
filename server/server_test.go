@@ -12,9 +12,6 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-
-	"cybermat/game"
-	"cybermat/games"
 )
 
 type client struct {
@@ -133,70 +130,5 @@ func TestJoinUnknownRoom(t *testing.T) {
 	c := testServer(t)("?room=nope")
 	if msg := await[noticeMsg](c, "error", nil); msg.Text == "" {
 		t.Error("error had no text")
-	}
-}
-
-// afterStarts sends a match in the lobby a start from each of the given
-// players in turn, each asking to play only `only`, and checks which game
-// the series settled on and whether it's running.
-func afterStarts(t *testing.T, name string, from []int, only string, wantOnly string, wantPhase Phase) {
-	t.Helper()
-	t.Run(name, func(t *testing.T) {
-		m := (&Server{}).newMatch([2]*peer{})
-		for _, p := range from {
-			m.handle(p, clientMsg{Type: "start", Only: only})
-		}
-		if m.only != wantOnly || m.phase != wantPhase {
-			t.Errorf("only %q, phase %s; want %q, %s", m.only, m.phase, wantOnly, wantPhase)
-		}
-	})
-}
-
-func TestStart(t *testing.T) {
-	afterStarts(t, "host picks the game", []int{host}, "pong", "pong", Intro)
-	afterStarts(t, "guest can start, but not pick", []int{1}, "pong", "", Intro)
-	afterStarts(t, "unknown game means all", []int{host}, "nope", "", Intro)
-	afterStarts(t, "a running series ignores starts", []int{host, host}, "pong", "pong", Intro)
-}
-
-// checkPressed sends button states in turn, with no tick between, and
-// checks what the next tick will see as pressed.
-func checkPressed(t *testing.T, name string, helds []game.Buttons, want game.Buttons) {
-	t.Helper()
-	m := (&Server{}).newMatch([2]*peer{})
-	for _, h := range helds {
-		m.handle(0, clientMsg{Type: "buttons", Held: h})
-	}
-	if m.pressed[0] != want {
-		t.Errorf("%s: pressed %b, want %b", name, m.pressed[0], want)
-	}
-}
-
-func TestPressed(t *testing.T) {
-	checkPressed(t, "tap within a tick", []game.Buttons{game.A, 0}, game.A)
-	checkPressed(t, "held from before", []game.Buttons{game.Up, game.Up}, game.Up)
-	checkPressed(t, "second button", []game.Buttons{game.Up, game.Up | game.A}, game.Up|game.A)
-	checkPressed(t, "release only", []game.Buttons{0}, 0)
-}
-
-// TestPick plays three cycles through the games and checks that each
-// cycle has every game once and that no game ever follows itself.
-func TestPick(t *testing.T) {
-	m := (&Server{}).newMatch([2]*peer{})
-	n := len(games.All)
-	prev := ""
-	for cycle := 0; cycle < 3; cycle++ {
-		seen := map[string]bool{}
-		for i := 0; i < n; i++ {
-			info := m.pick()
-			if info.Key == prev && n > 1 {
-				t.Fatalf("cycle %d: %s followed itself", cycle, info.Key)
-			}
-			seen[info.Key] = true
-			m.info, prev = &info, info.Key
-		}
-		if len(seen) != n {
-			t.Errorf("cycle %d saw %d of %d games", cycle, len(seen), n)
-		}
 	}
 }

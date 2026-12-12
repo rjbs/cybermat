@@ -1,0 +1,156 @@
+package server
+
+import (
+	"math/rand/v2"
+	"testing"
+
+	"cybermat/game"
+	"cybermat/games"
+)
+
+// fixed is a stub game that ends after a set number of ticks with a set
+// result, or never, if ticks is zero.
+type fixed struct {
+	ticks, tick int
+	winner      int
+}
+
+func (f *fixed) Step([2]game.Input) { f.tick++ }
+func (f *fixed) View() any          { return f.tick }
+func (f *fixed) Result() game.Result {
+	if f.ticks > 0 && f.tick >= f.ticks {
+		return game.Result{Done: true, Winner: f.winner}
+	}
+	return game.Ongoing
+}
+
+type idle struct{}
+
+func (idle) Think(game.Game) game.Input { return game.Input{} }
+
+// stub makes a game.Info for a fixed game.
+func stub(key string, ticks, winner, limit int) game.Info {
+	return game.Info{
+		Key: key, Name: key, Limit: limit,
+		New: func(uint64, game.Options) game.Game { return &fixed{ticks: ticks, winner: winner} },
+		CPU: func(game.Game, int, int, uint64) game.CPU { return idle{} },
+	}
+}
+
+func testSeries(list []game.Info) *series {
+	return newSeries(list, rand.New(rand.NewPCG(1, 2)), true)
+}
+
+// afterSeries starts a series over the given games and runs it until it's
+// over (or a generous number of ticks pass), then checks the rounds
+// played and the final score.
+func afterSeries(t *testing.T, name string, list []game.Info, wantRounds int, wantWins [2]int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries(list)
+		s.start(host, game.Normal, "")
+		for i := 0; i < 100000 && s.phase != Over; i++ {
+			s.step()
+		}
+		if s.phase != Over || s.round != wantRounds || s.wins != wantWins {
+			t.Errorf("phase %s after %d rounds, wins %v; want over after %d, %v",
+				s.phase, s.round, s.wins, wantRounds, wantWins)
+		}
+	})
+}
+
+func TestSeriesRuns(t *testing.T) {
+	afterSeries(t, "a sweep", []game.Info{stub("a", 10, 0, 100)}, 3, [2]int{3, 0})
+	afterSeries(t, "ties score for no one", []game.Info{stub("a", 10, -1, 100), stub("b", 10, 1, 100)}, 5, [2]int{0, 3})
+	afterSeries(t, "the limit ends a round as a tie", []game.Info{stub("a", 0, 0, 50), stub("b", 10, 0, 100)}, 5, [2]int{3, 0})
+}
+
+// checkPhases runs a series of one stub game, which ends after `ticks`,
+// and checks the phase after each of the given numbers of steps.
+func checkPhases(t *testing.T, name string, ticks int, steps []int, want []Phase) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{stub("a", ticks, 0, 1000)})
+		s.start(host, game.Normal, "")
+		done := 0
+		for i, n := range steps {
+			for ; done < n; done++ {
+				s.step()
+			}
+			if s.phase != want[i] {
+				t.Errorf("after %d steps: %s, want %s", n, s.phase, want[i])
+			}
+		}
+	})
+}
+
+func TestPhases(t *testing.T) {
+	checkPhases(t, "intro, play, result, next intro", 30,
+		[]int{0, introTicks - 1, introTicks, introTicks + 29, introTicks + 30, introTicks + 30 + resultTicks},
+		[]Phase{Intro, Intro, Play, Play, Result, Intro})
+}
+
+// afterStarts sends a series in the lobby a start from each of the given
+// players in turn, each asking to play only `only`, and checks which game
+// the series settled on and whether it's running.
+func afterStarts(t *testing.T, name string, from []int, only string, wantOnly string, wantPhase Phase) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := newSeries(games.All, rand.New(rand.NewPCG(1, 2)), true)
+		for _, p := range from {
+			s.start(p, game.Normal, only)
+		}
+		if s.only != wantOnly || s.phase != wantPhase {
+			t.Errorf("only %q, phase %s; want %q, %s", s.only, s.phase, wantOnly, wantPhase)
+		}
+	})
+}
+
+func TestStart(t *testing.T) {
+	afterStarts(t, "host picks the game", []int{host}, "pong", "pong", Intro)
+	afterStarts(t, "guest can start, but not pick", []int{1}, "pong", "", Intro)
+	afterStarts(t, "unknown game means all", []int{host}, "nope", "", Intro)
+	afterStarts(t, "a running series ignores starts", []int{host, host}, "pong", "pong", Intro)
+}
+
+// checkPressed sends button states in turn, with no tick between, and
+// checks what the next tick will see as pressed.
+func checkPressed(t *testing.T, name string, helds []game.Buttons, want game.Buttons) {
+	t.Helper()
+	s := testSeries(games.All)
+	for _, h := range helds {
+		s.buttons(0, h)
+	}
+	if s.pressed[0] != want {
+		t.Errorf("%s: pressed %b, want %b", name, s.pressed[0], want)
+	}
+}
+
+func TestPressed(t *testing.T) {
+	checkPressed(t, "tap within a tick", []game.Buttons{game.A, 0}, game.A)
+	checkPressed(t, "held from before", []game.Buttons{game.Up, game.Up}, game.Up)
+	checkPressed(t, "second button", []game.Buttons{game.Up, game.Up | game.A}, game.Up|game.A)
+	checkPressed(t, "release only", []game.Buttons{0}, 0)
+}
+
+// TestPick plays three cycles through the games and checks that each
+// cycle has every game once and that no game ever follows itself.
+func TestPick(t *testing.T) {
+	s := testSeries(games.All)
+	n := len(games.All)
+	prev := ""
+	for cycle := 0; cycle < 3; cycle++ {
+		seen := map[string]bool{}
+		for i := 0; i < n; i++ {
+			info := s.pick()
+			if info.Key == prev && n > 1 {
+				t.Fatalf("cycle %d: %s followed itself", cycle, info.Key)
+			}
+			seen[info.Key] = true
+			s.info, prev = &info, info.Key
+		}
+		if len(seen) != n {
+			t.Errorf("cycle %d saw %d of %d games", cycle, len(seen), n)
+		}
+	}
+}

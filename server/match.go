@@ -2,7 +2,6 @@ package server
 
 import (
 	"math/rand/v2"
-	"slices"
 	"time"
 
 	"cybermat/game"
@@ -35,17 +34,6 @@ type noticeMsg struct {
 	Text string `json:"text,omitempty"`
 }
 
-// Phase is where a series stands.
-type Phase string
-
-const (
-	Lobby  Phase = "lobby"  // no series yet; waiting for a start
-	Intro  Phase = "intro"  // a round's game is shown, not yet running
-	Play   Phase = "play"   // the round is running
-	Result Phase = "result" // the round is over and its winner shown
-	Over   Phase = "over"   // the series is decided; waiting for a rematch
-)
-
 type stateMsg struct {
 	Type  string `json:"type"`
 	Phase Phase  `json:"phase"`
@@ -61,35 +49,12 @@ type stateMsg struct {
 	Winner int `json:"winner"`
 }
 
-const (
-	host        = 0 // the player whose settings are used
-	winsNeeded  = 3
-	introTicks  = game.TickHz * 5 / 2
-	resultTicks = game.TickHz * 4 // the first 1.6 s show the game ending, before the card
-)
-
-// match runs series of minigames between two seats until a human in one of
-// them leaves.  A nil peer is a seat played by the CPU.
+// match connects a series to the players' connections, until a human in
+// one of the seats leaves.  A nil peer is a seat played by the CPU.
 type match struct {
-	peers [2]*peer
-	rng   *rand.Rand
-	every time.Duration
-
-	skill int
-	only  string
-
-	phase  Phase
-	tick   int
-	round  int
-	wins   [2]int
-	winner int
-	bag    []game.Info // games still to come before any repeats
-
-	info *game.Info
-	g    game.Game
-	cpu  game.CPU
-
-	held, pressed [2]game.Buttons
+	peers  [2]*peer
+	every  time.Duration
+	series *series
 }
 
 func (s *Server) newMatch(peers [2]*peer) *match {
@@ -97,16 +62,13 @@ func (s *Server) newMatch(peers [2]*peer) *match {
 	if every == 0 {
 		every = time.Second / game.TickHz
 	}
+	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	return &match{
-		peers: peers,
-		every: every,
-		rng:   rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())),
-		skill: game.Normal,
-		phase: Lobby,
+		peers:  peers,
+		every:  every,
+		series: newSeries(games.All, rng, peers[1] == nil),
 	}
 }
-
-func (m *match) vsCPU() bool { return m.peers[1] == nil }
 
 // The channels for a seat; nil for the CPU's, so that selecting on them
 // simply never fires.
@@ -130,7 +92,7 @@ func (m *match) run() {
 			continue
 		}
 		opponent := "THEM"
-		if m.vsCPU() {
+		if m.series.vsCPU {
 			opponent = "CPU"
 		}
 		p.send(helloMsg{
@@ -139,7 +101,7 @@ func (m *match) run() {
 			Games: games.All,
 		})
 	}
-	m.broadcastState()
+	m.broadcast()
 
 	ticker := time.NewTicker(m.every)
 	defer ticker.Stop()
@@ -156,7 +118,8 @@ func (m *match) run() {
 		case msg := <-m.inbox(1):
 			m.handle(1, msg)
 		case <-ticker.C:
-			m.step()
+			m.series.step()
+			m.broadcast()
 		}
 	}
 }
@@ -167,154 +130,37 @@ func (m *match) abandon(survivor int) {
 	}
 }
 
-// broadcastState sends the state to both players.  Most states are offered,
-// to be dropped by a client that has fallen behind, since the next tick's
-// will replace it; but the first of a phase is sent, since nothing may
-// follow it for a while.
-func (m *match) broadcastState() {
-	st := m.state()
+func (m *match) handle(player int, msg clientMsg) {
+	switch msg.Type {
+	case "buttons":
+		m.series.buttons(player, msg.Held)
+	case "start":
+		if m.series.start(player, msg.Skill, msg.Only) {
+			m.broadcast()
+		}
+	}
+}
+
+// broadcast sends the series' state to both players, as often as it needs
+// to go.  The first state of a phase is sent outright, since nothing may
+// follow it for a while.  After that, a round in play goes out every tick,
+// offered, to be dropped by a client that has fallen behind, since the
+// next tick's will replace it; the lobby and the timed screens between
+// rounds go out only now and then, to keep clients in step.
+func (m *match) broadcast() {
+	s := m.series
+	fresh := s.fresh()
+	if !fresh && s.phase != Play && (s.phase == Lobby || s.phase == Over || s.tick%10 != 0) {
+		return
+	}
+	st := s.state()
 	for _, p := range m.peers {
 		switch {
 		case p == nil:
-		case m.tick == 0:
+		case fresh:
 			p.send(st)
 		default:
 			p.offer(st)
 		}
 	}
-}
-
-func (m *match) handle(player int, msg clientMsg) {
-	switch msg.Type {
-	case "buttons":
-		m.pressed[player] |= msg.Held &^ m.held[player]
-		m.held[player] = msg.Held
-	case "start":
-		if m.phase != Lobby && m.phase != Over {
-			return
-		}
-		if player == host {
-			m.skill = max(game.Easy, min(game.Hard, msg.Skill))
-			m.only = ""
-			if _, ok := games.ByKey(msg.Only); ok {
-				m.only = msg.Only
-			}
-		}
-		m.wins, m.round, m.bag = [2]int{}, 0, nil
-		m.nextRound()
-	}
-}
-
-// pick chooses the next round's game.  Each game comes up once, in random
-// order, before any comes up again, and no game follows itself.
-func (m *match) pick() game.Info {
-	if info, ok := games.ByKey(m.only); ok {
-		return info
-	}
-	if len(m.bag) == 0 {
-		m.bag = slices.Clone(games.All)
-		m.rng.Shuffle(len(m.bag), func(i, j int) { m.bag[i], m.bag[j] = m.bag[j], m.bag[i] })
-		if m.info != nil && len(m.bag) > 1 && m.bag[0].Key == m.info.Key {
-			m.bag[0], m.bag[1] = m.bag[1], m.bag[0]
-		}
-	}
-	info := m.bag[0]
-	m.bag = m.bag[1:]
-	return info
-}
-
-func (m *match) behind() int {
-	switch {
-	case m.wins[0] < m.wins[1]:
-		return 0
-	case m.wins[1] < m.wins[0]:
-		return 1
-	}
-	return -1
-}
-
-func (m *match) nextRound() {
-	info := m.pick()
-	seed := m.rng.Uint64()
-	m.info = &info
-	m.g = info.New(seed, game.Options{Behind: m.behind()})
-	m.cpu = nil
-	if m.vsCPU() {
-		m.cpu = info.CPU(m.g, 1, m.skill, seed^0x5851f42d4c957f2d)
-	}
-	m.round++
-	m.setPhase(Intro)
-}
-
-func (m *match) setPhase(p Phase) {
-	m.phase, m.tick = p, 0
-	m.broadcastState()
-}
-
-func (m *match) step() {
-	m.tick++
-	switch m.phase {
-	case Lobby, Over:
-		return
-	case Intro:
-		if m.tick >= introTicks {
-			m.pressed = [2]game.Buttons{}
-			m.setPhase(Play)
-			return
-		}
-	case Play:
-		m.play()
-		return
-	case Result:
-		if m.tick >= resultTicks {
-			if w := m.winner; w >= 0 && m.wins[w] >= winsNeeded {
-				m.setPhase(Over)
-			} else {
-				m.nextRound()
-			}
-			return
-		}
-	}
-	// Intro and result screens only change on a timer, so the clients need
-	// hearing from only now and then, to stay in step.
-	if m.tick%10 == 0 {
-		m.broadcastState()
-	}
-}
-
-func (m *match) play() {
-	var in [2]game.Input
-	for p := range in {
-		in[p] = game.Input{Held: m.held[p], Pressed: m.pressed[p]}
-	}
-	if m.cpu != nil {
-		in[1] = m.cpu.Think(m.g)
-	}
-	m.pressed = [2]game.Buttons{}
-	m.g.Step(in)
-
-	r := m.g.Result()
-	if !r.Done && m.tick >= m.info.Limit {
-		r = game.Tie
-	}
-	if !r.Done {
-		m.broadcastState()
-		return
-	}
-	m.winner = r.Winner
-	if r.Winner >= 0 {
-		m.wins[r.Winner]++
-	}
-	m.setPhase(Result)
-}
-
-func (m *match) state() stateMsg {
-	st := stateMsg{
-		Type: "state", Phase: m.phase, Tick: m.tick, Round: m.round,
-		Wins: m.wins, Winner: m.winner,
-	}
-	if m.info != nil && m.phase != Lobby {
-		st.Game, st.Limit, st.View = m.info.Key, m.info.Limit, m.g.View()
-	}
-	return st
 }
