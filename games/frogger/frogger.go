@@ -5,7 +5,9 @@
 // traffic, a safe median, five lanes of river, and the far bank.  Each frog
 // keeps to its own half of the field.  A frog struck by a vehicle, dropped
 // in the water, or carried off its side of the field by a log is out for a
-// moment, then starts again from the bottom.  First to the far bank wins.
+// moment, then starts again from the bottom.  The far bank is a hedge
+// with three lily pads in it, and only a pad can be landed on: the first
+// frog onto one wins, and a frog that hops into the hedge is out.
 // At the limit, the frog that got furthest wins, or if they got equally
 // far, the one that got there first.
 //
@@ -40,6 +42,8 @@ const (
 	HopCool  = 15 // ticks from one hop to the next
 	OutTicks = 45 // how long a frog is out before it starts again
 
+	PadW = 52.0 // a lily pad's width; a frog lands on it if its center is within
+
 	TurtleW   = 34.0
 	DiveCycle = 240 // a diving raft of turtles goes under once a cycle
 	DiveWarn  = 45  // ticks it spends sinking, still afloat, before it's under
@@ -47,6 +51,10 @@ const (
 
 	Limit = 35 * game.TickHz
 )
+
+// Pads are the centers of the lily pads on the far bank, measured on
+// each frog's half.
+var Pads = [...]float64{Half / 6, Half / 2, 5 * Half / 6}
 
 var Info = game.Info{
 	Key:      "frogger",
@@ -126,22 +134,30 @@ func New(seed uint64) *Game {
 	return g
 }
 
-// road makes a lane of traffic: a few cars, or one or two trucks, all at
-// one speed, with room for a frog between each.
+// road makes a lane of traffic: two cars or a truck, now and then one more,
+// all at one speed, with room for a frog between each.
 func road(rng *rand.Rand, dir float64) Lane {
 	var lens []float64
 	kind, gap := "car", 60.0
 	if rng.IntN(10) < 3 {
 		kind, gap = "truck", 90
-		for range 2 {
+		for range 1 + more(rng) {
 			lens = append(lens, 90+rng.Float64()*30)
 		}
 	} else {
-		for range 3 {
+		for range 2 + more(rng) {
 			lens = append(lens, 44+rng.Float64()*24)
 		}
 	}
 	return Lane{Vel: dir * (1.0 + rng.Float64()*1.6), Things: spread(rng, kind, lens, gap)}
+}
+
+// more is one, a quarter of the time: an extra car or truck in a lane.
+func more(rng *rand.Rand) int {
+	if rng.IntN(4) == 0 {
+		return 1
+	}
+	return 0
 }
 
 // logs makes a river lane of one long log or two shorter ones.
@@ -227,10 +243,13 @@ func spans(x, length, lo, hi float64) bool {
 }
 
 // out says whether a frog centered at x on row r is out at tick t: struck
-// on the road, or in the river with nothing afloat under it, or past the
-// edge of its side.
+// on the road, in the river with nothing afloat under it, past the edge of
+// its side, or in the hedge of the far bank.
 func (g *Game) out(r int, x float64, t int) bool {
-	if r <= Start || r == Median || r >= Goal {
+	if r >= Goal {
+		return !onPad(x)
+	}
+	if r <= Start || r == Median {
 		return false
 	}
 	l := &g.Lanes[r]
@@ -251,6 +270,16 @@ func (g *Game) out(r int, x float64, t int) bool {
 		}
 	}
 	return true
+}
+
+// onPad says whether a frog centered at x on the far bank is on a pad.
+func onPad(x float64) bool {
+	for _, c := range Pads {
+		if math.Abs(x-c) <= PadW/2 {
+			return true
+		}
+	}
+	return false
 }
 
 // drift is how far a frog on row r is carried each tick.
@@ -397,6 +426,8 @@ type setup struct {
 	Median  int         `json:"median"`
 	Goal    int         `json:"goal"`
 	TurtleW float64     `json:"turtleW"`
+	Pads    []float64   `json:"pads"`
+	PadW    float64     `json:"padW"`
 	Lanes   []laneSetup `json:"lanes"`
 }
 
@@ -413,7 +444,7 @@ type thingSetup struct {
 }
 
 func (g *Game) Setup() any {
-	s := setup{W: W, H: H, Half: Half, Rows: Rows, RowH: RowH, Median: Median, Goal: Goal, TurtleW: TurtleW, Lanes: []laneSetup{}}
+	s := setup{W: W, H: H, Half: Half, Rows: Rows, RowH: RowH, Median: Median, Goal: Goal, TurtleW: TurtleW, Pads: Pads[:], PadW: PadW, Lanes: []laneSetup{}}
 	for r := range g.Lanes {
 		l := &g.Lanes[r]
 		if len(l.Things) == 0 {

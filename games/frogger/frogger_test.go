@@ -69,6 +69,10 @@ func TestHops(t *testing.T) {
 	afterTaps(t, "raft surfaced", diving, 0, 240, then(DiveUnder-1, U), 1, 240, false)
 	afterTaps(t, "out, then back at the start", water, 0, 100, ticks(OutTicks, U), 0, 240, false)
 	afterTaps(t, "safe on the median", water, 5, 240, ticks(30, U), Median, 240, false)
+	afterTaps(t, "onto a lily pad", Lane{}, Goal-1, 240, ticks(0, U), Goal, 240, false)
+	afterTaps(t, "onto a pad's edge", Lane{}, Goal-1, 240+PadW/2, ticks(0, U), Goal, 240+PadW/2, false)
+	afterTaps(t, "into the hedge", Lane{}, Goal-1, 160, ticks(0, U), Goal, 160, true)
+	afterTaps(t, "just off a pad", Lane{}, Goal-1, 241+PadW/2, ticks(0, U), Goal, 241+PadW/2, true)
 }
 
 // atTick puts the frogs at the given rows, with the given bests reached
@@ -138,6 +142,7 @@ func TestEvents(t *testing.T) {
 	eventsAfterTaps(t, "struck on the right", 1, car, 0, 220, ticks(OutTicks, U), []string{"hit:1"})
 	eventsAfterTaps(t, "drowned twice", 0, water, 0, 240, append(ticks(OutTicks, U), U), []string{"hit:0", "hit:0"})
 	eventsAfterTaps(t, "home", 1, Lane{}, Goal-1, 240, ticks(5, U), []string{"score:1"})
+	eventsAfterTaps(t, "into the hedge", 0, Lane{}, Goal-1, 160, ticks(5, U), []string{"hit:0"})
 }
 
 // The view gives a place for each thing in each lane of the setup, in

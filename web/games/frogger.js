@@ -3,7 +3,7 @@
 // and the field's measure come from the round's setup; the view says only
 // where things are now.
 
-import { PLAYER, INK, DIM, GRID, ACCENT, stroke, box, circle, text } from '../style.js';
+import { PLAYER, INK, DIM, GRID, ACCENT, stroke, box, circle } from '../style.js';
 
 export function draw(ctx, v, f) {
   const { w, h, half, rowH, median, goal, turtleW, lanes } = f.setup;
@@ -39,8 +39,7 @@ export function draw(ctx, v, f) {
     }
   }
   stroke(ctx, [[0, top(goal) + rowH], [w, top(goal) + rowH]], ACCENT, { width: 2, blur: 8 });
-  text(ctx, 'FAR BANK', half / 2, mid(goal), { size: 13, color: ACCENT, spacing: 4 });
-  text(ctx, 'FAR BANK', 3 * half / 2, mid(goal), { size: 13, color: ACCENT, spacing: 4 });
+  drawBank(ctx, f.setup, mid(goal), rowH);
   stroke(ctx, [[half, top(goal) + rowH], [half, h]], DIM, { width: 1, blur: 0, dash: [6, 10] });
 
   // Each thing is drawn where it is, and again a half-width to either
@@ -68,6 +67,29 @@ export function draw(ctx, v, f) {
   }
   for (let p = 0; p < 2; p++) {
     if (!v.frogs[p].out) drawFrog(ctx, v.frogs[p], mid(v.frogs[p].row), PLAYER[p]);
+  }
+}
+
+// drawBank draws the far bank, along y, on both halves: a hedge, with a
+// gap at each lily pad and the pad in it, a disc with a notch cut out.
+function drawBank(ctx, { half, pads, padW }, y, rowH) {
+  const r = Math.min(padW / 2 - 4, rowH * 0.42);
+  for (const x0 of [0, half]) {
+    let from = x0 + 6;
+    for (const c of [...pads.map(p => x0 + p), x0 + half - 6 + padW / 2]) {
+      const to = c - padW / 2;
+      const zig = [];
+      for (let x = from, i = 0; x <= to; x += 6, i++) zig.push([x, y + (i % 2 ? 7 : -7)]);
+      if (zig.length > 1) stroke(ctx, zig, DIM, { width: 1.5, blur: 0 });
+      from = c + padW / 2;
+    }
+    for (const p of pads) {
+      const pts = [[x0 + p, y]];
+      for (let a = 0.45; a <= 2 * Math.PI - 0.45; a += 0.2) {
+        pts.push([x0 + p + r * Math.cos(a - Math.PI / 2), y + r * Math.sin(a - Math.PI / 2)]);
+      }
+      stroke(ctx, pts, ACCENT, { width: 2, blur: 6, close: true });
+    }
   }
 }
 
