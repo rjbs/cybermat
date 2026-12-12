@@ -16,6 +16,7 @@ import (
 	"cybermat/games/jezz"
 	"cybermat/games/joust"
 	"cybermat/games/lander"
+	"cybermat/games/lanes"
 	"cybermat/games/memory"
 	"cybermat/games/net"
 	"cybermat/games/pests"
@@ -49,6 +50,7 @@ var All = []game.Info{
 	pests.Info,
 	cubes.Info,
 	net.Info,
+	lanes.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
