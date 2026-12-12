@@ -257,7 +257,7 @@ func afterDemo(t *testing.T, name string, people bool, info game.Info, steps int
 func TestDemo(t *testing.T) {
 	round := introTicks + 10 + resultTicks
 	afterDemo(t, "plays on, scoring nothing", false, stub("a", 10, 0, 1000), 5*round+1, true, Intro, 6, [2]int{})
-	afterDemo(t, "a round is cut short", false, stub("a", 0, 0, 100*game.TickHz), introTicks+demoTicks, true, Result, 1, [2]int{})
+	afterDemo(t, "a round cut short goes on to the next", false, stub("a", 0, 0, 100*game.TickHz), introTicks+demoTicks, true, Intro, 2, [2]int{})
 	afterDemo(t, "not between two people", true, stub("a", 10, 0, 1000), 10, false, Lobby, 0, [2]int{})
 }
 

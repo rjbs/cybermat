@@ -217,6 +217,13 @@ func (s *series) play() {
 
 	r := s.g.Result()
 	if !r.Done && s.tick >= s.limit() {
+		// A demo round cut short has no result to show: the game only
+		// judges who leads at its own limit, and calling it a draw would
+		// be wrong as often as not.  The demo just moves on.
+		if s.demo {
+			s.nextRound()
+			return
+		}
 		r = game.Tie
 	}
 	if !r.Done {
