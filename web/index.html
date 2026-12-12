@@ -22,6 +22,13 @@
   label { display: flex; gap: 8px; align-items: center; }
   select { background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 16px; min-height: 44px; }
   select:focus-visible { outline: 2px solid #4b9dff; outline-offset: 2px; }
+  button { background: #6b4a2a; color: #fff7e0; border: 0; border-radius: 6px; padding: 8px 16px; font: inherit; font-weight: 600; min-height: 44px; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #4b9dff; outline-offset: 2px; }
+  #invite { display: flex; gap: 8px; flex: 1 1 320px; }
+  #invite[hidden], [hidden] { display: none; }
+  #invite-link { flex: 1; min-width: 0; background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 16px; }
+  select:disabled { opacity: .5; }
+  #settings-note { margin: 0; align-self: center; color: var(--mute); }
   .help { width: min(960px, 100%); color: var(--mute); max-width: 70ch; align-self: center; }
   .help b { color: var(--ink); }
 </style>
@@ -31,6 +38,15 @@
 <canvas id="board"></canvas>
 
 <div class="panel">
+  <button id="play-cpu">Play the CPU</button>
+  <button id="play-friend">Play a friend</button>
+  <div id="invite" hidden>
+    <input id="invite-link" readonly aria-label="Invite link">
+    <button id="copy-link">Copy</button>
+  </div>
+</div>
+
+<div class="panel">
   <label>Wiring
     <select id="wiring">
       <option value="simple" selected>simple</option>
@@ -38,7 +54,7 @@
       <option value="busy">busy</option>
     </select>
   </label>
-  <label>CPU skill
+  <label id="skill-label">CPU skill
     <select id="skill">
       <option value="easy">easy</option>
       <option value="normal" selected>normal</option>
@@ -50,11 +66,12 @@
       <option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option>
     </select>
   </label>
-  <label>CPU pulsers
+  <label>Opponent pulsers
     <select id="cpu-shots">
       <option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option>
     </select>
   </label>
+  <p id="settings-note" hidden>Your opponent's settings are used.</p>
 </div>
 
 <div class="help">

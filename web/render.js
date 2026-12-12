@@ -166,7 +166,10 @@ export function makeRenderer(canvas) {
     const { state, rules } = view;
     if (state.phase === 'choose') {
       const secs = Math.ceil((rules.chooseTicks - state.elapsed) / rules.tickHz);
-      text(`Choose a side  ←/→    Space to start  (${secs})`, CX, 22, { size: 15 });
+      const prompt = state.chooser === view.me
+        ? 'Choose a side  ←/→    Space to start'
+        : 'Your opponent is choosing a side';
+      text(`${prompt}  (${secs})`, CX, 22, { size: 15 });
     } else if (state.phase === 'play') {
       const frac = Math.max(0, 1 - state.elapsed / rules.roundTicks);
       ctx.fillStyle = DIM;
@@ -189,17 +192,18 @@ export function makeRenderer(canvas) {
          CX, H / 2 + 26, { size: 16 });
   }
 
-  function drawTitle(status) {
+  function drawTitle(status, notice) {
     text('Circuit duel', CX, H / 2 - 60, { size: 48, weight: 700, color: COLORS[0] });
     text('Fire pulses down your wiring to claim the center column.', CX, H / 2, { size: 16 });
     text('More cells in your color when time runs out wins.', CX, H / 2 + 26, { size: 16 });
     text(status, CX, H / 2 + 80, { size: 20, weight: 700, color: COLORS[1] });
+    if (notice) text(notice, CX, H / 2 + 116, { size: 16, color: COLORS[0] });
   }
 
   return function render(view) {
     ctx.fillStyle = BG;
     ctx.fillRect(0, 0, W, H);
-    if (!view.state || !view.layouts) return drawTitle(view.status);
+    if (!view.state || !view.layouts) return drawTitle(view.status, view.notice);
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
