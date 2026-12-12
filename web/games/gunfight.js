@@ -1,7 +1,7 @@
 // Showdown: draws the gunfight view.  Arena units match the play area, and
 // the sizes come from the round's setup.
 
-import { PLAYER, INK, DIM, ACCENT, stroke, solid, box, text } from '../style.js';
+import { PLAYER, INK, DIM, ACCENT, stroke, solid, box, circle, text } from '../style.js';
 
 export function draw(ctx, v, f) {
   const s = f.setup;
@@ -94,4 +94,30 @@ function drawPips(ctx, m, p, { w, h, magazine, reload }) {
     else if (i < refilled) box(ctx, x, y, size, size, PLAYER[p], { width: 1, blur: 0 });
     else box(ctx, x, y, size, size, DIM, { width: 1, blur: 0 });
   }
+}
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the gunfighter's wide-brimmed hat, with a bullet hole through
+// its crown and the shot that made it whipping past now and then.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const lw = { width: 2.5 / k, blur: 6 };
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(0, 4);
+  stroke(ctx, [[-30, -6], [-25, 1], [-14, 5], [14, 5], [25, 1], [30, -6]], color, lw);
+  stroke(ctx, [[-30, -6], [-22, -3], [-12, -1], [12, -1], [22, -3], [30, -6]], color, lw);
+  stroke(ctx, [[-12, -1], [-13, -20], [-6, -24], [0, -19], [6, -24], [13, -20], [12, -1]], color, lw);
+  stroke(ctx, [[-12, -6], [12, -6]], color, { width: 1.5 / k, blur: 4 });
+  circle(ctx, 4, -13, 2.4, ACCENT, { width: 1.5 / k, blur: 8 });
+  const fly = (t / 1800) % 1;
+  if (fly < 0.3) {
+    const x = -40 + fly / 0.3 * 80;
+    stroke(ctx, [[x - 10, -13 + 2], [x, -13]], ACCENT, { width: 2.5 / k, blur: 10 });
+  }
+  ctx.restore();
 }

@@ -131,3 +131,24 @@ function board(ctx, w, p, f) {
 export function draw(ctx, v, f) {
   v.players.forEach((w, p) => board(ctx, w, p, f));
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a ball sliding across with speed lines behind it, toward a
+// gem, past a mine.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  ctx.save();
+  ctx.scale(k, k);
+  const slide = 3 * Math.sin(t / 700);
+  for (const [dy, len] of [[-6, 10], [0, 16], [6, 10]]) {
+    stroke(ctx, [[-20 - len + slide, 6 + dy], [-20 + slide, 6 + dy]], color, { width: 1.5 / k, blur: 4 });
+  }
+  circle(ctx, -10 + slide, 6, 8, color, { width: 2 / k, fill: 0.35, blur: 10 });
+  diamond(ctx, 20, 6, 12, color, { width: 2 / k, blur: 8 });
+  mine(ctx, 4, -20, 8);
+  ctx.restore();
+}

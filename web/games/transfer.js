@@ -162,3 +162,43 @@ export function draw(ctx, v, f) {
   drawSide(1);
   drawCenter();
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the middle column of cells with wires running into it from
+// both sides: ours through a latch, theirs faint, and a pulse of power
+// running in to take the middle cell.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const lw = { width: 2.5 / k, blur: 6 };
+  const rows = [-17, 0, 17], c = 6;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.save();
+  ctx.globalAlpha *= 0.35;
+  for (const y of rows) stroke(ctx, [[c, y], [34, y]], color, { width: 2 / k, blur: 0 });
+  ctx.restore();
+  for (const y of rows) stroke(ctx, [[-34, y], [-c, y]], color, lw);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-12, 0);
+  ctx.lineTo(-24, -8);
+  ctx.lineTo(-24, 8);
+  ctx.closePath();
+  ctx.fillStyle = BG;
+  ctx.fill();
+  ctx.restore();
+  stroke(ctx, [[-12, 0], [-24, -8], [-24, 8]], color, { width: 2 / k, blur: 6, close: true });
+  const run = (t / 2200) % 1;
+  for (const y of rows) box(ctx, -c, y - c, 2 * c, 2 * c, color, { width: 1.5 / k, blur: 4 });
+  if (run < 0.55) {
+    const x = -34 + (34 - c) * run / 0.55;
+    solid(ctx, x - 2.5, -2.5, 5, 5, ACCENT, { blur: 10 });
+  } else {
+    box(ctx, -c, -c, 2 * c, 2 * c, ACCENT, { width: 2 / k, blur: 12, fill: 0.6 });
+  }
+  ctx.restore();
+}

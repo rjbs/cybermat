@@ -179,3 +179,31 @@ function board(ctx, w, p, f) {
 export function draw(ctx, v, f) {
   v.players.forEach((w, p) => board(ctx, w, p, f));
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a matched pair of cards, fanned, both showing the star; the
+// front one turns over now and then.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const w = 24, h = 34;
+  ctx.save();
+  ctx.scale(k, k);
+  const turn = (t / 4000) % 1;
+  const squash = turn < 0.12 ? Math.abs(Math.cos(turn / 0.12 * Math.PI)) : 1;
+  [[-8, -2, -0.22, 1], [9, 3, 0.18, squash]].forEach(([x, y, tilt, sx]) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.scale(Math.max(sx, 0.02), 1);
+    ctx.fillStyle = BG;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    box(ctx, -w / 2, -h / 2, w, h, color, { width: 2 / k, blur: 6, fill: 0.08 });
+    glyph(ctx, 4, 0, 0, 8.5, ACCENT, { width: 1.8 / k, blur: 8 });
+    ctx.restore();
+  });
+  ctx.restore();
+}

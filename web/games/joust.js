@@ -179,3 +179,31 @@ function wing(r) {
   const k = Math.max(0, Math.min(1, (r.beat - 3) / 8));
   return WING_DOWN.map(([x, y], i) => [x + (WING_UP[i][0] - x) * k, y + (WING_UP[i][1] - y) * k]);
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a mount in flight, wings beating slowly, its rider's lance
+// levelled.
+export function icon(ctx, r, t, color) {
+  const k = r / 27;
+  const lw = { width: 2 / k, blur: 6 };
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-3, 19);
+  stroke(ctx, [[-3, -11], [-9, -7], [-15, -7]], color, lw);
+  stroke(ctx, TAIL, color, lw);
+  stroke(ctx, NECK, color, lw);
+  stroke(ctx, HEAD, color, { ...lw, close: true });
+  stroke(ctx, [SEAT, [-2, -32]], color, lw);
+  circle(ctx, HELM[0], HELM[1], 3.5, color, lw);
+  solidShape(ctx, BODY, color, lw);
+  const beat = 0.3 + 0.3 * Math.sin(t / 450);
+  solidShape(ctx, WING_DOWN.map(([x, y], i) => [x + (WING_UP[i][0] - x) * beat, y + (WING_UP[i][1] - y) * beat]), color, lw);
+  stroke(ctx, [[-2, -29], [4, -27]], color, lw);
+  stroke(ctx, [[-10, -27], [22, -27]], color, lw);
+  stroke(ctx, [[21, -29.5], [28, -27], [21, -24.5]], ACCENT, { width: 1.5 / k, blur: 8, close: true });
+  ctx.restore();
+}

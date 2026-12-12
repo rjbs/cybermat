@@ -356,3 +356,32 @@ function shape(ctx, pts, color, opts) {
   ctx.restore();
   stroke(ctx, pts, color, { ...opts, close: true });
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a soft segmented mite, feelers up and legs paddling.
+export function icon(ctx, r, t, color) {
+  const k = r / 22;
+  const lw = { width: 2 / k, blur: 6 };
+  const thin = { ...lw, width: 1.3 / k };
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-3, 10);
+  const wave = t / 160;
+  for (let i = 0; i < 3; i++) {
+    const x = -7 + i * 7;
+    const sw = 3 * Math.sin(wave + i * 2.1);
+    stroke(ctx, [[x, -5], [x - 2 + sw, -2], [x - 3 + sw, 0]], color, lw);
+  }
+  shape(ctx, ellipse(-1, -9, 11, 6), color, lw);
+  stroke(ctx, [[-5, -14], [-4, -9], [-5, -4]], color, thin);
+  stroke(ctx, [[2, -15], [3, -9], [2, -3]], color, thin);
+  shape(ctx, ellipse(11, -10, 3.5, 3.5), color, lw);
+  stroke(ctx, [[12, -13], [16, -19], [19, -19]], color, thin);
+  stroke(ctx, [[10, -13], [11, -20], [13, -22]], color, thin);
+  circle(ctx, 12.5, -10.5, 1.2, ACCENT, { width: 1 / k, fill: 1, blur: 8 });
+  ctx.restore();
+}

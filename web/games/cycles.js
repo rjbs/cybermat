@@ -49,3 +49,25 @@ export function draw(ctx, v, f) {
     solid(ctx, at(x) - 2, at(y) - 2, 4, 4, INK, { blur: 4 });
   });
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's two light trails turning square corners as they race head to
+// head: a faint one, and a bright one with a lit head.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.save();
+  ctx.globalAlpha *= 0.45;
+  stroke(ctx, [[30, -22], [20, -22], [20, 12], [8, 12]], color, { width: 3 / k });
+  solid(ctx, 1, 8, 8, 8, color, { blur: 8 });
+  ctx.restore();
+  stroke(ctx, [[-32, 14], [-12, 14], [-12, -8], [2, -8]], color, { width: 3 / k });
+  solid(ctx, 1, -12, 8, 8, color, { blur: 14 });
+  solid(ctx, 3.5, -9.5, 3, 3, ACCENT, { blur: 4 });
+  ctx.restore();
+}

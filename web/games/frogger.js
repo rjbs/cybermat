@@ -131,3 +131,31 @@ function drawFrog(ctx, fr, y, color) {
   circle(ctx, 0, 1, 2.5, color, { width: 1.5, blur: 0 });
   ctx.restore();
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the frog, kicking out its legs in a hop now and then, between
+// two lane markings.
+export function icon(ctx, r, t, color) {
+  const k = r / 26;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.save();
+  ctx.globalAlpha *= 0.4;
+  for (const y of [-20, 21]) stroke(ctx, [[-26, y], [26, y]], color, { width: 1.5 / k, blur: 0, dash: [6, 5] });
+  ctx.restore();
+  ctx.translate(0, -1);
+  const hop = (t / 1400) % 1 < 0.22;
+  const reach = hop ? 15 : 11;
+  const lw = { width: 2 / k };
+  stroke(ctx, [[0, -12], [8, -2], [6, 9], [-6, 9], [-8, -2]], color, { ...lw, close: true });
+  stroke(ctx, [[6, -4], [reach, -9], [reach, -13]], color, lw);
+  stroke(ctx, [[-6, -4], [-reach, -9], [-reach, -13]], color, lw);
+  stroke(ctx, [[6, 7], [reach, 11], [reach - 2, 15]], color, lw);
+  stroke(ctx, [[-6, 7], [-reach, 11], [-reach + 2, 15]], color, lw);
+  circle(ctx, 0, 1, 2.5, ACCENT, { width: 1.5 / k, blur: 6 });
+  ctx.restore();
+}

@@ -367,3 +367,41 @@ function fill(ctx, pts, color, alpha) {
   ctx.fill();
   ctx.restore();
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a small pyramid of three cubes, their tops painted one at a
+// time and then wiped.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const a = 13, b = 7.5, side = 13;
+  const thin = { width: 1.2 / k, blur: 0 };
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(0, -(b + 2 * side) / 2);
+  const painted = Math.floor(t / 900) % 4;
+  [[0, 0], [-a, b + side], [a, b + side]].forEach(([x, y], i) => {
+    const top = [[x, y - b], [x + a, y], [x, y + b], [x - a, y]];
+    const left = [[x - a, y], [x, y + b], [x, y + b + side], [x - a, y + side]];
+    const right = [[x + a, y], [x, y + b], [x, y + b + side], [x + a, y + side]];
+    fill(ctx, left, color, 0.18);
+    fill(ctx, right, color, 0.08);
+    ctx.save();
+    ctx.globalAlpha *= 0.55;
+    stroke(ctx, left, color, { ...thin, close: true });
+    stroke(ctx, right, color, { ...thin, close: true });
+    ctx.restore();
+    if (i < painted) {
+      fill(ctx, top, color, 0.45);
+      stroke(ctx, top, color, { width: 2 / k, blur: 12, close: true });
+      const inner = top.map(([px, py]) => [x + (px - x) * 0.5, y + (py - y) * 0.5]);
+      stroke(ctx, inner, ACCENT, { width: 1 / k, blur: 6, close: true });
+    } else {
+      stroke(ctx, top, color, { width: 1.5 / k, blur: 4, close: true });
+    }
+  });
+  ctx.restore();
+}

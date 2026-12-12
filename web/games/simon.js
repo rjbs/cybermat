@@ -142,3 +142,43 @@ export function draw(ctx, v, f) {
   display(ctx, v, s);
   for (const p of [0, 1]) side(ctx, v, s, p, f);
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the four pads in their diamond, each with its chevron, lit
+// one after another in a little sequence.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const d = 17, size = 15;
+  const seq = [0, 1, 3, 2, 1, 0, 2, 3];
+  const step = (t / 600) % seq.length;
+  const on = seq[Math.floor(step)], lit = 1 - (step % 1);
+  ctx.save();
+  ctx.scale(k, k);
+  DIRS.forEach(([dx, dy], i) => {
+    const x = dx * d, y = dy * d, s = size * 0.92;
+    const diamond = [[x, y - s], [x + s, y], [x, y + s], [x - s, y]];
+    const shine = i === on ? lit : 0;
+    const hue = shine > 0.3 ? ACCENT : color;
+    if (shine > 0) {
+      ctx.save();
+      ctx.globalAlpha *= shine * 0.45;
+      ctx.beginPath();
+      diamond.forEach(([px, py], j) => (j ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+      ctx.closePath();
+      ctx.fillStyle = ACCENT;
+      ctx.fill();
+      ctx.restore();
+    }
+    stroke(ctx, diamond, hue, { width: (1.5 + shine) / k, blur: 4 + shine * 14, close: true });
+    const c = s * 0.3, w = s * 0.32;
+    const tip = [x + dx * c * 1.3, y + dy * c * 1.3];
+    const back = [x - dx * c * 0.2, y - dy * c * 0.2];
+    stroke(ctx, [[back[0] - dy * w, back[1] - dx * w], tip, [back[0] + dy * w, back[1] + dx * w]], hue,
+      { width: 2 / k, blur: 6 });
+  });
+  ctx.restore();
+}

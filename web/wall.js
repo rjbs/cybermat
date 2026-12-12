@@ -52,7 +52,7 @@ function drawMachine(ctx, m, i, mod, t, st) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, DOOR, 0, Math.PI * 2);
-  ctx.fillStyle = '#07060e';
+  ctx.fillStyle = BG;
   ctx.fill();
   ctx.clip();
   ctx.translate(cx, cy);

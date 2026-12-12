@@ -139,3 +139,31 @@ export function draw(ctx, v, f) {
 
   for (const c of v.shots) circle(ctx, c.x, c.y, 4, ACCENT, { fill: 1, blur: 14 });
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's three tower blocks with a few lit windows, and a shot lobbed
+// from one rooftop over to another.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  ctx.save();
+  ctx.scale(k, k);
+  const towers = [[-30, -4, 16], [-12, -12, 18], [8, 2, 20]];
+  ctx.save();
+  ctx.globalAlpha *= 0.55;
+  ctx.fillStyle = ACCENT;
+  for (const [x, y] of [[-26, 2], [-8, -6], [-8, 6], [12, 8], [20, 8], [12, 18]]) ctx.fillRect(x, y, 3, 5);
+  ctx.restore();
+  for (const [x, y, w] of towers) box(ctx, x, y, w, 30 - y, color, { width: 2 / k, blur: 4 });
+  const arc = u => [-22 + 40 * u, -4 + 6 * u - 104 * u * (1 - u)];
+  const pts = [];
+  for (let i = 0; i <= 14; i++) pts.push(arc(i / 14));
+  stroke(ctx, pts, color, { width: 1.2 / k, blur: 0, dash: [2 / k, 4 / k] });
+  const u = (t / 2200) % 1;
+  const [bx, by] = arc(u);
+  circle(ctx, bx, by, 2.8, ACCENT, { width: 1 / k, fill: 1, blur: 12 });
+  ctx.restore();
+}

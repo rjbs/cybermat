@@ -51,3 +51,24 @@ function tank(ctx, t, color, now, headings) {
   stroke(ctx, BARREL, color, { width: 3 });
   ctx.restore();
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the tank itself, a shell leaving its barrel now and then.
+export function icon(ctx, r, t, color) {
+  const k = r / 28;
+  const lw = (width, blur = 6) => ({ width: width / k, blur });
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-5, 0);
+  for (const sign of [1, -1]) stroke(ctx, TREAD.map(([x, y]) => [x, y * sign]), color, { ...lw(1.5), close: true });
+  stroke(ctx, HULL, color, { ...lw(2), close: true });
+  stroke(ctx, TURRET, color, { ...lw(1.5), close: true });
+  stroke(ctx, BARREL, color, lw(3));
+  const fly = (t / 1800) % 1;
+  if (fly < 0.4) circle(ctx, 24 + fly * 20, 0, 2.2, ACCENT, { ...lw(1, 10), fill: 1 });
+  ctx.restore();
+}

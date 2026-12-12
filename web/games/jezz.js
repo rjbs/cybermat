@@ -148,3 +148,33 @@ function drawCursor(ctx, b, p, f) {
 export function draw(ctx, v, f) {
   v.boxes.forEach((b, p) => drawBox(ctx, b, p, f));
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a box with a wall growing across it from the middle, cutting
+// off a half the ball isn't in.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const s = 26, wx = 6;
+  ctx.save();
+  ctx.scale(k, k);
+  const phase = (t / 3600) % 1;
+  const grow = Math.min(1, phase / 0.55);
+  if (grow >= 1) {
+    ctx.save();
+    ctx.globalAlpha *= 0.25 * Math.min(1, (phase - 0.55) * 6);
+    ctx.fillStyle = color;
+    ctx.fillRect(wx, -s, s - wx, 2 * s);
+    ctx.restore();
+  }
+  box(ctx, -s, -s, 2 * s, 2 * s, color, { width: 2 / k, blur: 6 });
+  stroke(ctx, [[wx, -s * grow], [wx, s * grow]], color, { width: 2.5 / k, blur: 8 });
+  const tri = u => 1 - Math.abs(((u % 2) + 2) % 2 - 1) * 2;
+  const bx = -s + 5 + (wx - 5 + s - 5) * (tri(t / 1700) + 1) / 2;
+  const by = (s - 5) * tri(t / 2300 + 0.3);
+  circle(ctx, bx, by, 4, ACCENT, { width: 1.5 / k, blur: 10, fill: 0.35 });
+  ctx.restore();
+}

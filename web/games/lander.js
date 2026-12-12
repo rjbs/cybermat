@@ -112,3 +112,31 @@ function readout(ctx, l, setup, p, x) {
     text(ctx, 'TILT', x, 110, { size: 12, color: ACCENT, align: 'left', spacing: 2 });
   }
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the lander, burning gently as it settles over a lit pad.
+export function icon(ctx, r, t, color) {
+  const k = r / 26;
+  const lw = { width: 2 / k };
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(0, -5 + 1.5 * Math.sin(t / 600));
+  const len = 5 + 3 * Math.abs(Math.sin(t / 97)) + 2 * Math.abs(Math.sin(t / 41));
+  stroke(ctx, [[-3, 8], [0, 8 + len], [3, 8]], color, { width: 1.5 / k, blur: 12 });
+  stroke(ctx, CABIN, color, { ...lw, close: true });
+  stroke(ctx, STAGE, color, { ...lw, close: true });
+  stroke(ctx, NOZZLE, color, { width: 1.5 / k });
+  for (const leg of LEGS) stroke(ctx, leg, color, { width: 1.5 / k });
+  ctx.restore();
+  ctx.save();
+  ctx.scale(k, k);
+  stroke(ctx, [[-14, 20], [14, 20]], ACCENT, { width: 3 / k, blur: 10 });
+  if (Math.floor(t / 500) % 2 === 0) {
+    for (const x of [-14, 14]) solid(ctx, x - 1.5, 16, 3, 3, ACCENT, { blur: 8 });
+  }
+  ctx.restore();
+}

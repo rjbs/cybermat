@@ -203,3 +203,36 @@ export function draw(ctx, v, f) {
     queue(ctx, w, p, f);
   });
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a run of hollow tube, across and around a corner, flanged at
+// its joints, with coolant filling it and draining away again.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const s = 24, wd = s * 0.38;
+  const dirs = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  // Each piece is its cell's top left corner and the sides coolant
+  // enters and leaves by.
+  const run = [[-s, 0, 8, 2], [0, 0, 8, 1], [0, -s, 4, 1]];
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-s / 4, -s / 4 + 6);
+  const paths = run.map(([x, y, a, b]) => tube(dirs, x, y, s, a, b));
+  for (const p of paths) line(ctx, p, color, wd, 6);
+  for (const p of paths) line(ctx, p, BG, wd - 4 / k, 0);
+  const fillTo = Math.min(1, ((t / 4500) % 1) / 0.7) * run.length;
+  run.forEach(([x, y, a, b], i) => {
+    const part = Math.min(1, fillTo - i);
+    if (part > 0) line(ctx, tube(dirs, x, y, s, a, b, part), ACCENT, wd - 9 / k, 10);
+  });
+  const lip = wd / 2 + 3;
+  for (const [x, y, along] of [[-s, s / 2, 0], [0, s / 2, 0], [s / 2, 0, 1], [s / 2, -s, 1]]) {
+    const seg = along ? [[x - lip, y], [x + lip, y]] : [[x, y - lip], [x, y + lip]];
+    stroke(ctx, seg, color, { width: 2 / k, blur: 6 });
+  }
+  ctx.restore();
+}

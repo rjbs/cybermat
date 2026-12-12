@@ -78,3 +78,37 @@ function well(ctx, w, p, f) {
 export function draw(ctx, v, f) {
   v.wells.forEach((w, p) => well(ctx, w, p, f));
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the bottom of a well, two rows each with a gap, and a T piece
+// dropping in to fill both; they flash and clear, and it starts over.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  const c = 9.5;
+  const gapped = [[0, [-3, -2, 2]], [1, [-3, -2, -1, 1, 2]]];
+  const floor = [2, [-3, -1, 0, 1]];
+  const step = Math.floor(t / 450) % 6;
+  const drop = step < 4 ? step - 3 : -3;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.translate(-c / 2, -c / 2);
+  const square = (x, y, hue, opts) => box(ctx, x * c + 1.5, y * c + 1.5, c - 3, c - 3, hue, opts);
+  const settled = { width: 1.5 / k, blur: 4, fill: 0.15 };
+  for (const x of floor[1]) square(x, floor[0], color, settled);
+  if (step !== 4) {
+    ctx.save();
+    if (step === 5) ctx.globalAlpha *= 0.35;
+    for (const [y, xs] of gapped) for (const x of xs) square(x, y, color, settled);
+    ctx.restore();
+    for (const [x, y] of [[-1, drop], [0, drop], [1, drop], [0, drop + 1]]) {
+      square(x, y, color, { width: 2 / k, blur: 10, fill: 0.4 });
+    }
+  } else {
+    for (const [y] of gapped) for (let x = -3; x <= 2; x++) square(x, y, ACCENT, { width: 2 / k, blur: 12, fill: 0.35 });
+  }
+  ctx.restore();
+}

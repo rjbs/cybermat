@@ -232,3 +232,37 @@ function well(ctx, b, p, f) {
 export function draw(ctx, v, f) {
   v.bottles.forEach((b, p) => well(ctx, b, p, f));
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's a two-coloured capsule tumbling toward a virus, spines out
+// and eye roving.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  ctx.save();
+  ctx.scale(k, k);
+  ctx.save();
+  ctx.translate(-8, -9);
+  ctx.rotate(-0.6);
+  const hw = 15, hh = 8.5;
+  ctx.lineWidth = 2 / k;
+  ctx.shadowBlur = 8;
+  for (const [side, alpha] of [[-1, 0.4], [1, 0.1]]) {
+    ctx.beginPath();
+    ctx.roundRect(side < 0 ? -hw : 0, -hh, hw, 2 * hh, side < 0 ? [hh, 1, 1, hh] : [1, hh, hh, 1]);
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.stroke();
+  }
+  ctx.restore();
+  virus(ctx, 'a', 14, 14, 30, t, 0);
+  ctx.restore();
+}

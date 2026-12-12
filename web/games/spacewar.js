@@ -120,3 +120,35 @@ function gauges(ctx, ship, s, p, x) {
     else circle(ctx, cx, 44, 2.5, DIM, { blur: 0, width: 1 });
   }
 }
+
+// icon draws the game's emblem for a washing machine's window: centred
+// on the origin, within radius r, at time t (ms), in color for its
+// linework.  The caller has already clipped to the window and will
+// rotate it.
+//
+// Here it's the star at the bottom of the well with the needle and the
+// wedge falling round it.
+export function icon(ctx, r, t, color) {
+  const k = r / 40;
+  ctx.save();
+  ctx.scale(k, k);
+  const sr = 5;
+  circle(ctx, 0, 0, sr, ACCENT, { width: 1.5 / k, fill: 0.5, blur: 14 });
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4 + t / 3000;
+    const len = sr * ((i % 2 ? 1.6 : 2.2) + 0.3 * Math.sin(t / 120 + i * 2.1));
+    stroke(ctx, [[Math.cos(a) * sr * 1.3, Math.sin(a) * sr * 1.3], [Math.cos(a) * len, Math.sin(a) * len]], ACCENT,
+      { width: 1.2 / k, blur: 8 });
+  }
+  HULLS.forEach((hull, i) => {
+    const a = -t / 2400 + i * Math.PI;
+    const orbit = 25;
+    ctx.save();
+    ctx.translate(Math.cos(a) * orbit, Math.sin(a) * orbit);
+    ctx.rotate(a - Math.PI / 2);
+    ctx.scale(11, 11);
+    stroke(ctx, hull, color, { width: 2 / k / 11, blur: 8, close: true });
+    ctx.restore();
+  });
+  ctx.restore();
+}
