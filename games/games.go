@@ -20,6 +20,7 @@ import (
 	"cybermat/games/spacewar"
 	"cybermat/games/stack"
 	"cybermat/games/transfer"
+	"cybermat/games/virus"
 )
 
 var All = []game.Info{
@@ -40,6 +41,7 @@ var All = []game.Info{
 	inertia.Info,
 	memory.Info,
 	simon.Info,
+	virus.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
