@@ -15,7 +15,7 @@ they're sent.
 Left alone on the title screen for twenty seconds, it plays an attract-mode
 demo of CPU against CPU, silent, until a key is pressed (no coin needed).
 
-To keep games out of play, name them with `-skip`, as in `-skip cubes,flood`;
+To keep games out of play, name them with `-skip`, as in `-skip cubes,lander`;
 to keep them out of the attract-mode demos, use `-skip-demo`.  The two are
 independent, so a game in development can stay out of play but still turn
 up in demos.
