@@ -76,9 +76,10 @@ type Game struct {
 }
 
 type Options struct {
-	Seed   uint64
-	Shots  [2]int
-	Wiring string // a key of Wirings; DefaultWiring if empty or unknown
+	Seed    uint64
+	Shots   [2]int
+	Wiring  string // a key of Wirings; DefaultWiring if empty or unknown
+	Chooser int    // the player who picks a side
 }
 
 func New(opt Options) *Game {
@@ -89,6 +90,7 @@ func New(opt Options) *Game {
 	}
 	g := &Game{
 		Seed:    opt.Seed,
+		Chooser: opt.Chooser,
 		Phase:   Choose,
 		Layouts: [2]Layout{generateLayout(rng, density), generateLayout(rng, density)},
 		Shots:   opt.Shots,
