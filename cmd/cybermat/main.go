@@ -2,6 +2,7 @@
 // minigames.
 //
 //	cybermat [-addr :8080] [-dev web] [-skip key,...] [-skip-demo key,...]
+//	cybermat -list
 //
 // With -dev, static files are served from the named directory instead of
 // the copies embedded in the binary, so client changes need only a reload.
@@ -10,7 +11,8 @@
 // they're neither listed nor offered.  -skip-demo keeps them out of
 // attract-mode demos.  The two are independent, so a game can be kept out
 // of play but still shown in demos, or the other way around.  Keys are
-// those of the games' renderers, as in web/games.
+// those of the games' renderers, as in web/games.  -list prints every game's key and
+// name, and exits.
 package main
 
 import (
@@ -33,7 +35,15 @@ func main() {
 	dev := flag.String("dev", "", "serve static files from this directory")
 	skip := flag.String("skip", "", "comma-separated keys of games to keep out of play")
 	skipDemo := flag.String("skip-demo", "", "comma-separated keys of games to keep out of attract-mode demos")
+	list := flag.Bool("list", false, "list every game's key and name, and exit")
 	flag.Parse()
+
+	if *list {
+		for _, g := range games.All {
+			fmt.Printf("%-10s %s\n", g.Key, g.Name)
+		}
+		return
+	}
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 

@@ -17,10 +17,21 @@ they're sent.
 Left alone on the title screen for twenty seconds, it plays an attract-mode
 demo of CPU against CPU, silent, until a key is pressed (no coin needed).
 
-To keep games out of play, name them with `-skip`, as in `-skip cubes,lander`;
-to keep them out of the attract-mode demos, use `-skip-demo`.  The two are
-independent, so a game in development can stay out of play but still turn
-up in demos.
+Games are named by their keys.  To list every game's key and name:
+
+    go run ./cmd/cybermat -list
+
+To keep games out of play, give their keys, comma-separated, to `-skip`.  A
+skipped game isn't put on the wall, and isn't listed on the title screen or
+offered in the Games menu.  To keep games out of the attract-mode demos,
+use `-skip-demo`.  The two are independent, so a game still in development
+can stay out of play but turn up in demos to tease, or the other way round:
+
+    go run ./cmd/cybermat -skip cubes               # in demos, not in play
+    go run ./cmd/cybermat -skip cubes -skip-demo cubes  # nowhere
+    go run ./cmd/cybermat -skip-demo memory         # in play, not in demos
+
+An unknown key is an error, so a typo can't quietly leave a game in.
 
 To play someone else, click *Play a friend* and send them the link it shows.
 The server listens only on localhost by default; for a friend on another
