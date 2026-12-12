@@ -93,6 +93,7 @@ type Game struct {
 	// passes a whole cell.
 	travel int
 	result game.Result
+	events []game.Event // what happened in the last Step
 }
 
 // travelPerCell is a cell's worth of travel: speeds are per second, and
@@ -116,6 +117,10 @@ func (g *Game) place(p, x, y int, d Dir) {
 }
 
 func index(x, y int) int { return y*Cols + x }
+
+// center is where in the play area the middle of cell column or row c
+// lies.
+func center(c int) float64 { return float64(c*Cell) + Cell/2 }
 
 func inside(x, y int) bool { return x >= 0 && x < Cols && y >= 0 && y < Rows }
 
@@ -141,6 +146,7 @@ var buttonDirs = []struct {
 }{{game.Up, North}, {game.Right, East}, {game.Down, South}, {game.Left, West}}
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -160,6 +166,11 @@ func (g *Game) Step(in [2]game.Input) {
 	}
 	if n := ringsClosedBy(g.Tick); n > g.Closed {
 		g.close(n)
+	}
+	for p, c := range g.Cycles {
+		if c.Dead {
+			g.events = append(g.events, game.Event{Kind: game.Destroyed, Player: p, X: center(c.X), Y: center(c.Y)})
+		}
 	}
 
 	switch d := g.Cycles; {
@@ -232,6 +243,20 @@ func (g *Game) close(n int) {
 }
 
 func (g *Game) Result() game.Result { return g.result }
+
+// Events reports each cycle that crashed in the last Step, where its head
+// came to rest.  The round ends with the first crash, so none is reported
+// twice.
+func (g *Game) Events() []game.Event { return g.events }
+
+// setup is what the renderer draws by, all round.
+type setup struct {
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
+	Cell int `json:"cell"`
+}
+
+func (g *Game) Setup() any { return setup{Cols: Cols, Rows: Rows, Cell: Cell} }
 
 type view struct {
 	// Trails are each cycle's trail as a line through cells, from where

@@ -1,6 +1,8 @@
 package cycles
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -100,6 +102,41 @@ func TestClosingWall(t *testing.T) {
 	whenWallCloses(t, "both clear", [2]spot{{1, 1, East}, {50, 30, West}}, game.Ongoing)
 	whenWallCloses(t, "one on the edge", [2]spot{{0, 10, North}, {50, 30, West}}, game.Win(1))
 	whenWallCloses(t, "both on the edge", [2]spot{{0, 10, North}, {Cols - 1, 30, South}}, game.Tie)
+}
+
+// eventsFrom puts the cycles at starts at tick from, lets them ride
+// straight on for up to ticks ticks or until the round ends, and checks
+// the events reported along the way, each written as kind:player@x,y.
+func eventsFrom(t *testing.T, name string, starts [2]spot, from, ticks int, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(1)
+		g.Grid = [Cols * Rows]uint8{}
+		for p, s := range starts {
+			g.place(p, s.x, s.y, s.dir)
+		}
+		g.Tick = from
+		var got []string
+		for range ticks {
+			g.Step([2]game.Input{})
+			for _, ev := range g.Events() {
+				got = append(got, fmt.Sprintf("%s:%d@%g,%g", ev.Kind, ev.Player, ev.X, ev.Y))
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	eventsFrom(t, "nothing happens", [2]spot{{20, 10, East}, {70, 45, West}}, 0, 60, nil)
+	eventsFrom(t, "into the wall", [2]spot{{93, 10, East}, {10, 40, North}}, 0, 60,
+		[]string{"destroyed:0@955,105"})
+	eventsFrom(t, "meeting in one cell", [2]spot{{40, 20, East}, {44, 20, West}}, 0, 60,
+		[]string{"destroyed:0@415,205", "destroyed:1@435,205"})
+	eventsFrom(t, "caught by the closing wall", [2]spot{{0, 10, North}, {50, 30, West}}, CloseStart-1, 1,
+		[]string{"destroyed:0@5,105"})
 }
 
 func TestFairStart(t *testing.T) {
