@@ -11,10 +11,8 @@ let muted = localStorage.getItem(MUTE_KEY) === '1';
 
 export function unlock() {
   ctx ??= new AudioContext();
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
 }
-
-export function isMuted() { return muted; }
 
 export function toggleMute() {
   muted = !muted;
@@ -38,18 +36,32 @@ function voice(t0, len, freq, freqEnd, gain) {
   osc.stop(t0 + len + 0.02);
 }
 
+// whenReady runs play once the context is running.  A browser may suspend
+// a context that has sat idle or in a background tab (Safari also has an
+// "interrupted" state), and a cue scheduled on a stopped context never
+// sounds, or sounds late, so resume it first.  Cues skipped for want of a
+// keypress, or that wait on a resume, are logged to the console, to help
+// pin down any that still go missing.
+function whenReady(name, play) {
+  if (muted) return;
+  if (!ctx) return console.debug(`sound: ${name} skipped, no keypress yet`);
+  if (ctx.state === 'running') return play();
+  console.debug(`sound: ${name} waiting to resume from ${ctx.state}`);
+  ctx.resume().then(play, e => console.debug(`sound: ${name} skipped`, e));
+}
+
 // roundStart is the "circuits energized" cue: a quick rising arpeggio,
 // each step a short upward chirp, over a low swell that resolves upward.
 export function roundStart() {
-  if (muted || !ctx || ctx.state !== 'running') return;
-  const t = ctx.currentTime + 0.02;
-  const steps = [220, 277, 330, 440, 554, 659, 880];
-  steps.forEach((f, i) => voice(t + i * 0.055, 0.07, f, f * 1.06, 0.06));
-  voice(t, 0.5, 55, 110, 0.05);
+  whenReady('roundStart', () => {
+    const t = ctx.currentTime + 0.02;
+    const steps = [220, 277, 330, 440, 554, 659, 880];
+    steps.forEach((f, i) => voice(t + i * 0.055, 0.07, f, f * 1.06, 0.06));
+    voice(t, 0.5, 55, 110, 0.05);
+  });
 }
 
 // blip is a short tick, played to confirm that sound has been turned on.
 export function blip() {
-  if (muted || !ctx || ctx.state !== 'running') return;
-  voice(ctx.currentTime + 0.02, 0.06, 880, 990, 0.05);
+  whenReady('blip', () => voice(ctx.currentTime + 0.02, 0.06, 880, 990, 0.05));
 }
