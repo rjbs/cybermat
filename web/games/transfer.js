@@ -38,7 +38,7 @@ export function draw(ctx, v, f) {
 
   function drawSide(s) {
     const X = x => s === 0 ? x : w - x;
-    const bx = b => X(EDGE_X + b * (innerX - EDGE_X) / v.stages);
+    const bx = b => X(EDGE_X + b * (innerX - EDGE_X) / f.setup.stages);
     const toward = s === 0 ? 1 : -1;
     const power = v.sides[s].power;
     const mask = (b, r) => power[b][r];
@@ -48,7 +48,7 @@ export function draw(ctx, v, f) {
       triangle(x, y, -toward, BG, color === DIM ? MUTE : color);
     };
 
-    v.layouts[s].stages.forEach((els, b) => {
+    f.setup.layouts[s].stages.forEach((els, b) => {
       const x0 = bx(b), x1 = bx(b + 1), xm = (x0 + x1) / 2;
       for (const el of els) {
         for (const r of el.from) wire([[x0, ry(r)], [xm, ry(r)]], mask(b, r));
@@ -96,7 +96,7 @@ export function draw(ctx, v, f) {
       }
     });
 
-    for (let r = 0; r < v.rows; r++) {
+    for (let r = 0; r < f.setup.rows; r++) {
       ctx.fillStyle = mask(0, r) ? sideColor(s) : DIM;
       ctx.fillRect(Math.min(X(EDGE_X - 10), X(EDGE_X)), ry(r) - 5, 10, 10);
     }
@@ -121,7 +121,7 @@ export function draw(ctx, v, f) {
 
   function drawCenter() {
     const flicker = Math.floor(v.tick / 3) % 2;
-    for (let r = 0; r < v.rows; r++) {
+    for (let r = 0; r < f.setup.rows; r++) {
       const color = v.contested[r] ? sideColor(flicker) : sideColor(v.cells[r]);
       ctx.save();
       ctx.globalAlpha *= v.contested[r] ? 0.7 : 1;
@@ -146,7 +146,7 @@ export function draw(ctx, v, f) {
     }
     box(ctx, innerX - 1, boxTop - 3, CELL_W + 2, boxH + 6, MUTE, { blur: 0 });
 
-    const y = TOP + v.rows * ROW_H + 26;
+    const y = TOP + f.setup.rows * ROW_H + 26;
     if (v.phase === 'choose') {
       const prompt = v.chooser === f.me
         ? 'Choose a side  ←/→     Space to start'

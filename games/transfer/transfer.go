@@ -42,6 +42,7 @@ type Game struct {
 	// hasLed is set once either color has held more of the column than
 	// the other; until then the leader box stays dark.
 	hasLed bool
+	events []game.Event // what happened in the last Step
 }
 
 func New(seed uint64, chooser int) *Game {
@@ -86,13 +87,31 @@ func (g *Game) Step(in [2]game.Input) {
 			}
 		}
 	}
+	g.events = g.events[:0]
 	if g.tick++; g.tick%ratio == 0 {
+		left := g.shotsLeft()
 		e.Step()
+		// The engine fires when a cursor arrives at the row aimed at,
+		// which may be a while after the tap, so a shot is told by the
+		// count going down.
+		for p, n := range g.shotsLeft() {
+			if n < left[p] {
+				g.events = append(g.events, game.Event{Kind: game.Fire, Player: p})
+			}
+		}
 	}
 	if c := engine.Counts(e.Cells); e.Phase == engine.Play && c[0] != c[1] {
 		g.hasLed = true
 	}
 }
+
+// shotsLeft is how many pulsers each player has left.
+func (g *Game) shotsLeft() [2]int {
+	e := g.E
+	return [2]int{e.Sides[e.SideOf[0]].Shots, e.Sides[e.SideOf[1]].Shots}
+}
+
+func (g *Game) Events() []game.Event { return g.events }
 
 func (g *Game) Result() game.Result {
 	r := g.E.Result
@@ -108,12 +127,23 @@ type sideView struct {
 	Power  [engine.Stages + 1][engine.Rows]uint8 `json:"power"`
 }
 
+// setup is what holds all round: the wiring on each side, and the board's
+// size.
+type setup struct {
+	Layouts [2]engine.Layout `json:"layouts"`
+	Rows    int              `json:"rows"`
+	Stages  int              `json:"stages"`
+}
+
+func (g *Game) Setup() any {
+	return setup{Layouts: g.E.Layouts, Rows: engine.Rows, Stages: engine.Stages}
+}
+
 type view struct {
 	Phase     engine.Phase      `json:"phase"`
 	Tick      int               `json:"tick"`
 	Elapsed   int               `json:"elapsed"`
 	Chooser   int               `json:"chooser"`
-	Layouts   [2]engine.Layout  `json:"layouts"`
 	Cells     [engine.Rows]int  `json:"cells"`
 	Contested [engine.Rows]bool `json:"contested"`
 	SideOf    [2]int            `json:"sideOf"`
@@ -123,21 +153,14 @@ type view struct {
 	HasLed    bool              `json:"hasLed"`
 	// Clock is [elapsed, total] for the phase in progress, for the HUD.
 	Clock [2]int `json:"clock"`
-
-	Rows        int `json:"rows"`
-	Stages      int `json:"stages"`
-	ChooseTicks int `json:"chooseTicks"`
-	RoundTicks  int `json:"roundTicks"`
 }
 
 func (g *Game) View() any {
 	e := g.E
 	v := view{
 		Phase: e.Phase, Tick: e.Tick, Elapsed: e.Elapsed(), Chooser: e.Chooser,
-		Layouts: e.Layouts, Cells: e.Cells, Contested: e.Contested,
+		Cells: e.Cells, Contested: e.Contested,
 		SideOf: e.SideOf, Shots: e.Shots, Targets: g.target, HasLed: g.hasLed,
-		Rows: engine.Rows, Stages: engine.Stages,
-		ChooseTicks: engine.ChooseTicks, RoundTicks: engine.RoundTicks,
 	}
 	switch e.Phase {
 	case engine.Choose:
