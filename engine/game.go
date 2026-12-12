@@ -169,6 +169,25 @@ func (g *Game) PortBusy(side, row int) bool {
 	return false
 }
 
+// RowDistance is how many moves the cursor needs to get from row a to row
+// b.  Rows wrap around, so the cursor can go either way, and takes the
+// shorter.
+func RowDistance(a, b int) int {
+	d := abs(a - b)
+	return min(d, Rows-d)
+}
+
+// rowStep is the direction, +1 or -1, of the cursor's next move on the
+// shorter way from row a to row b.  When both ways are the same length, it
+// moves down.
+func rowStep(a, b int) int {
+	down := (b - a + Rows) % Rows
+	if down <= Rows-down {
+		return 1
+	}
+	return -1
+}
+
 func (g *Game) moveAndFire(si int) {
 	s := g.Sides[si]
 	if s.moveWait > 0 {
@@ -182,11 +201,7 @@ func (g *Game) moveAndFire(si int) {
 		dest = s.fireQueue[0]
 	}
 	if s.Cursor != dest && s.moveWait == 0 {
-		if dest > s.Cursor {
-			s.Cursor++
-		} else {
-			s.Cursor--
-		}
+		s.Cursor = (s.Cursor + rowStep(s.Cursor, dest) + Rows) % Rows
 		s.moveWait = MoveTicks
 	}
 

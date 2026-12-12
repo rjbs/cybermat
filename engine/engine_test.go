@@ -182,6 +182,37 @@ func afterBurst(t *testing.T, name string, cmds []string, wantShots []int, wantC
 	})
 }
 
+// afterTravel sends player 0's cursor to row from, then to row to, and
+// checks how many ticks the second trip takes.
+func afterTravel(t *testing.T, from, to, wantTicks int) {
+	t.Helper()
+	g := New(Options{Seed: 1, Shots: [2]int{5, 5}})
+	g.Start(0)
+	g.MoveTo(0, from)
+	for i := 0; i < Rows*MoveTicks; i++ {
+		g.Step()
+	}
+	g.MoveTo(0, to)
+	ticks := 0
+	for g.Sides[0].Cursor != to {
+		g.Step()
+		ticks++
+		if ticks > Rows*MoveTicks*2 {
+			t.Fatalf("%d -> %d: never arrived", from, to)
+		}
+	}
+	if ticks != wantTicks {
+		t.Errorf("%d -> %d took %d ticks, want %d", from, to, ticks, wantTicks)
+	}
+}
+
+func TestTravelWraps(t *testing.T) {
+	afterTravel(t, Rows-1, 0, 1)
+	afterTravel(t, 0, Rows-1, 1)
+	afterTravel(t, 1, Rows-2, 2*MoveTicks+1)
+	afterTravel(t, 3, 5, MoveTicks+1)
+}
+
 func TestBurstInput(t *testing.T) {
 	afterBurst(t, "fire then move away", []string{"fire 8", "move 7"}, []int{8}, 7)
 	afterBurst(t, "fire, move, fire", []string{"fire 8", "move 7", "fire 7"}, []int{8, 7}, 7)

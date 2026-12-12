@@ -180,8 +180,7 @@ for (const sel of document.querySelectorAll('select')) {
 function moveCursor(dir) {
   const st = view.state;
   if (!st || st.phase === 'done' || view.mySide === null) return;
-  const row = Math.max(0, Math.min(view.rows - 1, view.myCursor + dir));
-  if (row === view.myCursor) return;
+  const row = (view.myCursor + dir + view.rows) % view.rows;
   view.myCursor = row;
   send({ type: 'move', row });
 }

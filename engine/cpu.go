@@ -136,7 +136,7 @@ func (c *CPU) choose(g *Game) (int, bool) {
 	var single [Rows]float64
 	var latching [Rows]bool
 	for r := 0; r < Rows; r++ {
-		travel := abs(r-s.Cursor) * MoveTicks
+		travel := RowDistance(r, s.Cursor) * MoveTicks
 		if g.PortBusy(si, r) || remaining < travel+Stages*StageDelay+2 {
 			continue
 		}
@@ -157,7 +157,7 @@ func (c *CPU) choose(g *Game) (int, bool) {
 			}
 		}
 		v += (c.rng.Float64() - 0.5) * 2 * c.skill.Noise
-		v -= float64(abs(r-s.Cursor)*MoveTicks) * 0.013
+		v -= float64(RowDistance(r, s.Cursor)*MoveTicks) * 0.013
 		if v > bestScore {
 			best, bestScore, bestLatches = r, v, latching[r]
 		}
