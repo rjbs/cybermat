@@ -57,15 +57,15 @@ func (c *CPU) Think(gg game.Game) game.Input {
 	var in game.Input
 	switch d := c.angle - t.Angle; {
 	case d > AngleRate/2:
-		in.Held |= game.Up
+		in.Held |= Raise(c.player)
 	case d < -AngleRate/2:
-		in.Held |= game.Down
+		in.Held |= Lower(c.player)
 	}
 	switch d := power - t.Power; {
 	case d > PowerRate/2:
-		in.Held |= game.Right
+		in.Held |= game.Up
 	case d < -PowerRate/2:
-		in.Held |= game.Left
+		in.Held |= game.Down
 	}
 	if in.Held != 0 || !g.Ready(c.player) {
 		c.wait = c.skill.react

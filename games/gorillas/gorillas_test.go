@@ -165,3 +165,40 @@ func TestCrossing(t *testing.T) {
 	checkCrossing(t, "struck going up", arc[:2], 100, 50, true)
 	checkCrossing(t, "struck coming down, above", arc[:4], 100, 150, false)
 }
+
+// afterHolding holds button b for player p for ten ticks and checks which
+// way the aim's angle and power moved: +1, 0 or -1 each.
+func afterHolding(t *testing.T, name string, p int, b game.Buttons, wantAngle, wantPower int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(1)
+		before := g.Throwers[p]
+		var in [2]game.Input
+		in[p].Held = b
+		for range 10 {
+			g.Step(in)
+		}
+		after := g.Throwers[p]
+		sign := func(d float64) int {
+			switch {
+			case d > 0:
+				return 1
+			case d < 0:
+				return -1
+			}
+			return 0
+		}
+		if a, pw := sign(after.Angle-before.Angle), sign(after.Power-before.Power); a != wantAngle || pw != wantPower {
+			t.Errorf("angle moved %d, power %d; want %d, %d", a, pw, wantAngle, wantPower)
+		}
+	})
+}
+
+func TestControls(t *testing.T) {
+	afterHolding(t, "left player, ← raises", 0, game.Left, 1, 0)
+	afterHolding(t, "left player, → lowers", 0, game.Right, -1, 0)
+	afterHolding(t, "right player, → raises", 1, game.Right, 1, 0)
+	afterHolding(t, "right player, ← lowers", 1, game.Left, -1, 0)
+	afterHolding(t, "↑ adds power", 0, game.Up, 0, 1)
+	afterHolding(t, "↓ cuts power", 1, game.Down, 0, -1)
+}

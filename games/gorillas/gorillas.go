@@ -60,7 +60,7 @@ var Info = game.Info{
 	Key:      "gorillas",
 	Name:     "Skyline",
 	Goal:     "Lob!",
-	Controls: "↑/↓ aim, ←/→ power, Space throw",
+	Controls: "←/→ aim, ↑/↓ power, Space throw",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
@@ -207,6 +207,18 @@ func (g *Game) Hand(p int) (float64, float64) {
 	return t.X + Dir(p)*6, t.Y - HandRise
 }
 
+// Raise is the button that tips player p's aim up, toward straight up:
+// the one pointing away from the opponent, so the barrel turns the way the
+// arrow points.  Lower, the other, tips it down toward the opponent.
+func Raise(p int) game.Buttons {
+	if p == 0 {
+		return game.Left
+	}
+	return game.Right
+}
+
+func Lower(p int) game.Buttons { return Raise(1 - p) }
+
 // Ready says whether player p may throw now.
 func (g *Game) Ready(p int) bool { return g.Shots[p] == nil && g.Reload[p] == 0 }
 
@@ -217,16 +229,16 @@ func (g *Game) Step(in [2]game.Input) {
 	g.Tick++
 	for p := range g.Throwers {
 		t := &g.Throwers[p]
-		if in[p].Holding(game.Up) {
+		if in[p].Holding(Raise(p)) {
 			t.Angle += AngleRate
 		}
-		if in[p].Holding(game.Down) {
+		if in[p].Holding(Lower(p)) {
 			t.Angle -= AngleRate
 		}
-		if in[p].Holding(game.Right) {
+		if in[p].Holding(game.Up) {
 			t.Power += PowerRate
 		}
-		if in[p].Holding(game.Left) {
+		if in[p].Holding(game.Down) {
 			t.Power -= PowerRate
 		}
 		t.Angle = max(MinAngle, min(MaxAngle, t.Angle))
