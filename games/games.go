@@ -4,6 +4,7 @@ package games
 import (
 	"circuitduel/game"
 	"circuitduel/games/combat"
+	"circuitduel/games/gorillas"
 	"circuitduel/games/pong"
 	"circuitduel/games/stack"
 	"circuitduel/games/transfer"
@@ -14,6 +15,7 @@ var All = []game.Info{
 	pong.Info,
 	combat.Info,
 	stack.Info,
+	gorillas.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
