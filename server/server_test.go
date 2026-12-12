@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
+	"cybermat/games"
 )
 
 type client struct {
@@ -24,7 +27,13 @@ type client struct {
 // connection to its WebSocket endpoint with the given query string.
 func testServer(t *testing.T) func(query string) *client {
 	t.Helper()
-	s := &Server{Static: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler), Tick: 200 * time.Microsecond}
+	return dialServer(t, &Server{Static: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler), Tick: 200 * time.Microsecond})
+}
+
+// dialServer starts the given server and returns a function that opens a
+// client connection to its WebSocket endpoint with the given query string.
+func dialServer(t *testing.T, s *Server) func(query string) *client {
+	t.Helper()
 	hs := httptest.NewServer(s.Handler())
 	t.Cleanup(hs.Close)
 
@@ -151,4 +160,23 @@ func TestAttract(t *testing.T) {
 
 	c.send(clientMsg{Type: "lobby"})
 	await(c, "state", func(s stateMsg) bool { return s.Phase == Lobby && !s.Demo })
+}
+
+// TestShown checks that a server keeping a game out of play but in its
+// demos tells the client of it, as a game it may be shown but not one it
+// may choose.
+func TestShown(t *testing.T) {
+	s := &Server{Static: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler), Tick: 200 * time.Microsecond}
+	s.Games = games.All[:2]
+	s.Demos = games.All[1:3]
+	c := dialServer(t, s)("")
+	h := await[helloMsg](c, "hello", nil)
+	var shown []string
+	for _, g := range h.Games {
+		shown = append(shown, g.Key)
+	}
+	want := keys(games.All[:3])
+	if !slices.Equal(shown, want) || !slices.Equal(h.Playable, keys(games.All[:2])) {
+		t.Errorf("hello showed %v, playable %v; want %v, %v", shown, h.Playable, want, keys(games.All[:2]))
+	}
 }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"cybermat/game"
@@ -18,14 +19,17 @@ type clientMsg struct {
 }
 
 type helloMsg struct {
-	Type       string      `json:"type"`
-	Player     int         `json:"player"`
-	Opponent   string      `json:"opponent"`
-	Host       bool        `json:"host"` // whether this player's settings are used
-	TickHz     int         `json:"tickHz"`
-	IntroTicks int         `json:"introTicks"`
-	WinsNeeded int         `json:"winsNeeded"`
-	Games      []game.Info `json:"games"`
+	Type       string `json:"type"`
+	Player     int    `json:"player"`
+	Opponent   string `json:"opponent"`
+	Host       bool   `json:"host"` // whether this player's settings are used
+	TickHz     int    `json:"tickHz"`
+	IntroTicks int    `json:"introTicks"`
+	WinsNeeded int    `json:"winsNeeded"`
+	// Games are every game the player may be shown, demos included, and
+	// Playable the keys of those a series may draw.
+	Games    []game.Info `json:"games"`
+	Playable []string    `json:"playable"`
 }
 
 type noticeMsg struct {
@@ -77,7 +81,7 @@ func (s *Server) newMatch(peers [2]*peer) *match {
 	return &match{
 		peers:  peers,
 		every:  every,
-		series: newSeries(games.All, rng, peers[1] == nil),
+		series: s.newSeries(rng, peers[1] == nil),
 	}
 }
 
@@ -109,7 +113,7 @@ func (m *match) run() {
 		p.send(helloMsg{
 			Type: "hello", Player: player, Opponent: opponent, Host: player == host,
 			TickHz: game.TickHz, IntroTicks: introTicks, WinsNeeded: winsNeeded,
-			Games: games.All,
+			Games: m.shown(), Playable: keys(m.series.games),
 		})
 	}
 	m.broadcast()
@@ -193,4 +197,37 @@ func (m *match) broadcast() {
 		}
 		m.pending[i] = nil
 	}
+}
+
+// newSeries makes a series drawing on the server's games.
+func (s *Server) newSeries(rng *rand.Rand, vsCPU bool) *series {
+	list := s.Games
+	if list == nil {
+		list = games.All
+	}
+	sr := newSeries(list, rng, vsCPU)
+	if s.Demos != nil {
+		sr.demos = s.Demos
+	}
+	return sr
+}
+
+// shown is every game the series may show, playable or only in demos,
+// each once.
+func (m *match) shown() []game.Info {
+	out := slices.Clone(m.series.games)
+	for _, g := range m.series.demos {
+		if !slices.ContainsFunc(out, func(h game.Info) bool { return h.Key == g.Key }) {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func keys(list []game.Info) []string {
+	out := make([]string, len(list))
+	for i, g := range list {
+		out[i] = g.Key
+	}
+	return out
 }

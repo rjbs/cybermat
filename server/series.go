@@ -32,6 +32,7 @@ const (
 // out what it reports.
 type series struct {
 	games []game.Info // what rounds are drawn from
+	demos []game.Info // what demo rounds are drawn from
 	rng   *rand.Rand
 	vsCPU bool // whether player 1 is the CPU
 	// demo is set while the series is an attract-mode demo: the CPU plays
@@ -58,7 +59,7 @@ type series struct {
 }
 
 func newSeries(games []game.Info, rng *rand.Rand, vsCPU bool) *series {
-	return &series{games: games, rng: rng, vsCPU: vsCPU, skill: game.Normal, phase: Lobby}
+	return &series{games: games, demos: games, rng: rng, vsCPU: vsCPU, skill: game.Normal, phase: Lobby}
 }
 
 // buttons records what player p is holding now.  Anything newly down
@@ -90,7 +91,7 @@ func (s *series) start(p, skill int, only string) bool {
 // and the other seat is the CPU's, and says whether it did.  A series
 // between two people never shows one: neither may have asked for it.
 func (s *series) attract() bool {
-	if !s.vsCPU || (s.phase != Lobby && s.phase != Over) {
+	if !s.vsCPU || len(s.demos) == 0 || (s.phase != Lobby && s.phase != Over) {
 		return false
 	}
 	s.demo = true
@@ -129,6 +130,14 @@ func (s *series) byKey(key string) (game.Info, bool) {
 	return game.Info{}, false
 }
 
+// pool is what rounds are drawn from now: the demo games, in a demo.
+func (s *series) pool() []game.Info {
+	if s.demo {
+		return s.demos
+	}
+	return s.games
+}
+
 // pick chooses the next round's game.  Each game comes up once, in random
 // order, before any comes up again, and no game follows itself.
 func (s *series) pick() game.Info {
@@ -136,7 +145,7 @@ func (s *series) pick() game.Info {
 		return info
 	}
 	if len(s.bag) == 0 {
-		s.bag = slices.Clone(s.games)
+		s.bag = slices.Clone(s.pool())
 		s.rng.Shuffle(len(s.bag), func(i, j int) { s.bag[i], s.bag[j] = s.bag[j], s.bag[i] })
 		if s.info != nil && len(s.bag) > 1 && s.bag[0].Key == s.info.Key {
 			s.bag[0], s.bag[1] = s.bag[1], s.bag[0]

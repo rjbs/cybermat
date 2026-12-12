@@ -87,7 +87,7 @@ const handlers = {
     const only = $('only');
     const chosen = only.value;
     only.replaceChildren(new Option('Random, best of five', ''));
-    for (const g of m.games) only.add(new Option(`Only ${g.name}`, g.key));
+    for (const g of playable(m)) only.add(new Option(`Only ${g.name}`, g.key));
     only.value = chosen;
     for (const id of ['skill', 'only']) $(id).disabled = !m.host;
     $('settings-note').hidden = m.host;
@@ -268,6 +268,12 @@ function drawDemo() {
   }
 }
 
+// playable is the games a series may draw, of those in a hello; the rest
+// are only for demos, and aren't offered or listed.
+function playable(hello) {
+  return hello.games.filter(g => hello.playable.includes(g.key));
+}
+
 function gameInfo(key) {
   return view.hello?.games.find(g => g.key === key);
 }
@@ -396,7 +402,7 @@ function drawTitle() {
   const cy = HUD + AREA.h / 2;
   text(ctx, TITLE.toUpperCase(), W / 2, cy - 110, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
   text(ctx, 'Best of five.  A different game every round.', W / 2, cy - 50, { size: 17, color: MUTE });
-  const games = view.hello?.games ?? [];
+  const games = view.hello ? playable(view.hello) : [];
   games.forEach((g, i) => {
     const col = i % 3, row = Math.floor(i / 3);
     text(ctx, g.name.toUpperCase(), W / 2 + (col - 1) * 220, cy + 4 + row * 28, { size: 14, color: INK, spacing: 3 });

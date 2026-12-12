@@ -19,6 +19,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
+	"cybermat/game"
 )
 
 type Server struct {
@@ -27,6 +29,9 @@ type Server struct {
 	// Tick is how long a game tick lasts; zero means the real rate.  Tests
 	// shorten it.
 	Tick time.Duration
+	// Games are what series draw rounds from, and Demos what attract-mode
+	// demos do; nil means every game.
+	Games, Demos []game.Info
 
 	mu    sync.Mutex
 	rooms map[string]*room

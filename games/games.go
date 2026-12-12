@@ -2,6 +2,9 @@
 package games
 
 import (
+	"fmt"
+	"slices"
+
 	"cybermat/game"
 	"cybermat/games/combat"
 	"cybermat/games/cubes"
@@ -53,4 +56,19 @@ func ByKey(key string) (game.Info, bool) {
 		}
 	}
 	return game.Info{}, false
+}
+
+// Without returns the games in list whose keys aren't among skip, in the
+// same order.  It's an error to skip a key no game has, so that a typo
+// doesn't quietly leave a game in.
+func Without(list []game.Info, skip []string) ([]game.Info, error) {
+	out := slices.Clone(list)
+	for _, key := range skip {
+		i := slices.IndexFunc(out, func(g game.Info) bool { return g.Key == key })
+		if i < 0 {
+			return nil, fmt.Errorf("no game %q to skip", key)
+		}
+		out = slices.Delete(out, i, i+1)
+	}
+	return out, nil
 }

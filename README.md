@@ -15,6 +15,11 @@ they're sent.
 Left alone on the title screen for twenty seconds, it plays an attract-mode
 demo of CPU against CPU, silent, until a key is pressed (no coin needed).
 
+To keep games out of play, name them with `-skip`, as in `-skip cubes,flood`;
+to keep them out of the attract-mode demos, use `-skip-demo`.  The two are
+independent, so a game in development can stay out of play but still turn
+up in demos.
+
 To play someone else, click *Play a friend* and send them the link it shows.
 The server listens only on localhost by default; for a friend on another
 machine, run it with something like `-addr :8080` and open the page by an

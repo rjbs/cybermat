@@ -1,7 +1,9 @@
 package server
 
 import (
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -283,4 +285,43 @@ func checkLobby(t *testing.T, name string, demo bool, wantOK bool, wantPhase Pha
 func TestLobby(t *testing.T) {
 	checkLobby(t, "ends a demo", true, true, Lobby)
 	checkLobby(t, "nothing to end", false, false, Lobby)
+}
+
+// checkDrawn runs a series of the games keyed in play, with demos keyed
+// in demo, for a demo if demo is set or else a series, through `rounds`
+// rounds, and checks the set of games it drew.
+func checkDrawn(t *testing.T, name string, play, demo []string, isDemo bool, rounds int, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		list := func(keys []string) []game.Info {
+			var out []game.Info
+			for _, k := range keys {
+				out = append(out, stub(k, 10, 0, 1000))
+			}
+			return out
+		}
+		s := testSeries(list(play))
+		s.demos = list(demo)
+		if isDemo {
+			s.attract()
+		} else {
+			s.start(host, game.Normal, "")
+		}
+		seen := map[string]bool{}
+		for s.info != nil && s.round <= rounds && s.phase != Over {
+			seen[s.info.Key] = true
+			s.step()
+		}
+		got := slices.Sorted(maps.Keys(seen))
+		if !slices.Equal(got, want) {
+			t.Errorf("drew %v, want %v", got, want)
+		}
+	})
+}
+
+func TestDrawn(t *testing.T) {
+	ab, abc := []string{"a", "b"}, []string{"a", "b", "c"}
+	checkDrawn(t, "a series keeps to the play list", ab, abc, false, 4, ab)
+	checkDrawn(t, "a demo draws from the demo list", ab, abc, true, 6, abc)
+	checkDrawn(t, "a demo with no games", ab, nil, true, 0, []string{})
 }
