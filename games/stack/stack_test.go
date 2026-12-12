@@ -1,6 +1,8 @@
 package stack
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -157,6 +159,49 @@ func TestJunk(t *testing.T) {
 	if a, b := bottom(g.P[0].Board, 3), bottom(g.P[1].Board, 3); strings.Join(a, "/") != strings.Join(b, "/") {
 		t.Errorf("junk differs between wells: %v and %v", a, b)
 	}
+}
+
+// slamEvents gives player 0 the board rows, the piece and junk waiting,
+// slams the piece down, and checks the events of that tick, each written
+// as kind:player@row, where row is how far down the well, in squares, it
+// was placed.
+func slamEvents(t *testing.T, name string, rows []string, p Piece, junk int, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(1)
+		g.P[0].Board = board(rows...)
+		g.P[0].Piece = p
+		g.P[0].Pending = junk
+		g.Step([2]game.Input{{Pressed: game.B}})
+		var got []string
+		for _, ev := range g.Events() {
+			if ev.X != wellX(ev.Player)+Cols/2*Square {
+				t.Errorf("%s event at x %g, not the middle of the well", ev.Kind, ev.X)
+			}
+			got = append(got, fmt.Sprintf("%s:%d@%g", ev.Kind, ev.Player, (ev.Y-WellTop)/Square))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	bar := Piece{Kind: 0, Rot: 1, X: -1} // upright, filling column 1
+	tower := make([]string, Rows-2)
+	for i := range tower {
+		tower[i] = "x........."
+	}
+	slamEvents(t, "lock, no clear", []string{"xxxx.xxxxx"}, Piece{Kind: 1, X: 0}, 0,
+		[]string{"bounce:0@18"})
+	slamEvents(t, "one line", []string{"g.gggggggg"}, bar, 0,
+		[]string{"cleared:0@19.5"})
+	slamEvents(t, "two lines apart", []string{"g.gggggggg", "x.x.......", "x.xxxxxxxx"}, bar, 0,
+		[]string{"cleared:0@18.5"})
+	slamEvents(t, "junk rises", nil, Piece{Kind: 1, X: 7}, 2,
+		[]string{"bounce:0@19", "hit:0@18"})
+	slamEvents(t, "junk pushes the stack out", tower, Piece{Kind: 1, X: 7}, 3,
+		[]string{"bounce:0@19", "hit:0@17", "destroyed:0@2"})
 }
 
 func TestCPURounds(t *testing.T) {

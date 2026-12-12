@@ -10,6 +10,7 @@ package stack
 
 import (
 	"math/rand/v2"
+	"slices"
 	"strings"
 
 	"cybermat/game"
@@ -36,6 +37,16 @@ const (
 
 	FlashTicks = 45
 	Limit      = 40 * game.TickHz
+)
+
+// Wells are drawn Square pixels to a square, WellTop pixels down the play
+// area and WellInset pixels in from its sides.  Events are placed by these,
+// and the renderer is sent them in the setup.
+const (
+	W         = 960.0 // the play area's width
+	Square    = 26.0
+	WellTop   = 30.0
+	WellInset = 170.0
 )
 
 // junkFor is how many rows of junk clearing n lines at once sends.
@@ -108,6 +119,21 @@ func (b *Board) place(p Piece) int {
 	return cleared
 }
 
+// completes is the rows, top to bottom, that placing p would fill.
+func (b *Board) completes(p Piece) []int {
+	after := *b
+	for _, c := range p.Cells() {
+		after[c.Y][c.X] = Block
+	}
+	var rows []int
+	for y, row := range after {
+		if !slices.Contains(row[:], Empty) {
+			rows = append(rows, y)
+		}
+	}
+	return rows
+}
+
 // raise pushes everything up n rows and fills the bottom with junk rows,
 // each with one gap chosen by rng.  It reports whether anything was pushed
 // out of the top.
@@ -178,6 +204,7 @@ type Game struct {
 	Tick   int
 	P      [2]Player
 	result game.Result
+	events []game.Event // what happened in the last Step
 }
 
 func New(seed uint64) *Game {
@@ -224,6 +251,7 @@ func (g *Game) spawn(p int) {
 }
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -237,6 +265,9 @@ func (g *Game) Step(in [2]game.Input) {
 		}
 		if !g.P[p].Out {
 			sent[p] = g.control(p, in[p])
+			if g.P[p].Out {
+				g.event(game.Destroyed, p, Cols/2, 2)
+			}
 		}
 	}
 	for p, n := range sent {
@@ -345,13 +376,28 @@ func (pl *Player) shift(dx int) {
 }
 
 // lockPiece settles player p's piece, raises any junk waiting for them,
-// and deals their next piece.  It returns how many rows of junk the
-// player's clear sends.
+// and deals their next piece.  It reports the lock, or the lines it clears,
+// and any junk risen.  It returns how many rows of junk the player's clear
+// sends.
 func (g *Game) lockPiece(p int) int {
 	pl := &g.P[p]
+	if rows := pl.Board.completes(pl.Piece); len(rows) > 0 {
+		mid := 0.0
+		for _, y := range rows {
+			mid += float64(y)
+		}
+		g.event(game.Cleared, p, Cols/2, mid/float64(len(rows))+0.5)
+	} else {
+		mid := 0.0
+		for _, c := range pl.Piece.Cells() {
+			mid += float64(c.Y)
+		}
+		g.event(game.Bounce, p, Cols/2, mid/4+0.5)
+	}
 	cleared := pl.Board.place(pl.Piece)
 	pl.Placed++
 	if pl.Pending > 0 {
+		g.event(game.Hit, p, Cols/2, float64(Rows-min(pl.Pending, Rows)))
 		if pl.Board.raise(pl.Pending, g.junk[p]) {
 			pl.Out = true
 		}
@@ -362,6 +408,43 @@ func (g *Game) lockPiece(p int) int {
 }
 
 func (g *Game) Result() game.Result { return g.result }
+
+// wellX is where the left edge of player p's well is in the play area.
+func wellX(p int) float64 {
+	if p == 0 {
+		return WellInset
+	}
+	return W - WellInset - Cols*Square
+}
+
+// event notes that something happened to or by player p at column x, row
+// y of their well, counted in squares from the well's top left corner.
+func (g *Game) event(kind string, p int, x, y float64) {
+	g.events = append(g.events, game.Event{
+		Kind: kind, Player: p,
+		X: wellX(p) + x*Square,
+		Y: WellTop + y*Square,
+	})
+}
+
+func (g *Game) Events() []game.Event { return g.events }
+
+// setup is what the renderer draws by, all round.
+type setup struct {
+	Cols       int        `json:"cols"`
+	Rows       int        `json:"rows"`
+	Square     float64    `json:"square"`
+	Top        float64    `json:"top"`
+	WellX      [2]float64 `json:"wellX"`
+	FlashTicks int        `json:"flashTicks"`
+}
+
+func (g *Game) Setup() any {
+	return setup{
+		Cols: Cols, Rows: Rows, Square: Square, Top: WellTop,
+		WellX: [2]float64{wellX(0), wellX(1)}, FlashTicks: FlashTicks,
+	}
+}
 
 type wellView struct {
 	// Rows are top to bottom, a character a square: '.' is empty, 'x' a
