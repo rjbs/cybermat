@@ -130,8 +130,8 @@
 </footer>
 
 <script>
-// GAMES are the machines, in the order shown: key, name, original, and a
-// line on how it plays.  Screenshots and icons are drawn by
+// GAMES are the machines, shown in order of name: key, name, original,
+// and a line on how it plays.  Screenshots and icons are drawn by
 // tools/shots from real CPU rounds.
 const GAMES = [
   ['transfer', 'Circuit Duel', 'the Paradroid transfer game', 'Fire pulses down your wiring to light the central column in your color. Watch for forks, latches and the inverter that gives a cell away.'],
@@ -159,7 +159,8 @@ const GAMES = [
 ];
 
 const list = document.getElementById('game-list');
-for (const [key, name, after, line] of GAMES) {
+const byName = [...GAMES].sort((a, b) => a[1].localeCompare(b[1]));
+for (const [key, name, after, line] of byName) {
   const card = document.createElement('article');
   card.className = 'game';
   card.innerHTML = `
