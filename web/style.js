@@ -126,3 +126,30 @@ export function scanlines(ctx, w, h) {
   for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
   ctx.restore();
 }
+
+// explosion draws a burst at (x, y), k of the way through it (0 to 1): a
+// white flash, two rings racing outward, and shards flung clear, all
+// fading as k nears 1.  It marks a player being destroyed, so unlike the
+// rest of the look it's allowed to be loud.
+export function explosion(ctx, x, y, k, color, { size = 70, shards = 16 } = {}) {
+  if (k < 0 || k >= 1) return;
+  const out = 1 - (1 - k) ** 3;
+  const a = ctx.globalAlpha;
+  ctx.save();
+  if (k < 0.18) {
+    ctx.globalAlpha = a * (1 - k / 0.18);
+    circle(ctx, x, y, size * (0.2 + k), INK, { fill: 0.85, blur: 30 });
+  }
+  ctx.globalAlpha = a * (1 - k);
+  circle(ctx, x, y, 4 + size * out, ACCENT, { width: 1 + 3 * (1 - k), blur: 16 });
+  circle(ctx, x, y, 2 + size * 0.6 * out, color, { width: 1 + 2 * (1 - k), blur: 12 });
+  for (let i = 0; i < shards; i++) {
+    const ang = i * 2.39996;
+    const far = size * (0.45 + (i % 5) * 0.16) * out;
+    const near = far * 0.72;
+    stroke(ctx, [[x + Math.cos(ang) * near, y + Math.sin(ang) * near],
+                 [x + Math.cos(ang) * far, y + Math.sin(ang) * far]],
+           i % 3 ? color : ACCENT, { width: 2, blur: 10 });
+  }
+  ctx.restore();
+}

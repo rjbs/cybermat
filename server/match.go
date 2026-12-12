@@ -65,7 +65,7 @@ const (
 	host        = 0 // the player whose settings are used
 	winsNeeded  = 3
 	introTicks  = game.TickHz * 5 / 2
-	resultTicks = game.TickHz * 5 / 2
+	resultTicks = game.TickHz * 4 // the first 1.6 s show the game ending, before the card
 )
 
 // match runs series of minigames between two seats until a human in one of

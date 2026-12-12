@@ -20,6 +20,9 @@ const KEYMAP = {
   KeyX: 'b', ShiftLeft: 'b', ShiftRight: 'b',
 };
 const TITLE = 'Duel Arcade';
+// AFTERMATH is how long, in ms, a round's end plays out before its result
+// card appears.
+const AFTERMATH = 1600;
 
 const $ = id => document.getElementById(id);
 const canvas = $('board');
@@ -29,6 +32,7 @@ const view = {
   status: 'Connecting…', notice: '',
   hello: null, me: 0, names: ['YOU', 'CPU'],
   state: null,
+  endedAt: null, // when the round in its result phase ended
 };
 const renderers = {};
 let ws = null;
@@ -86,6 +90,8 @@ const handlers = {
   },
   state(m) {
     if (m.phase === 'play' && view.state?.phase !== 'play') sound.roundStart();
+    if (m.phase === 'result' && view.state?.phase !== 'result') view.endedAt = performance.now();
+    if (m.phase !== 'result') view.endedAt = null;
     view.state = m;
   },
   left(m) { view.notice = m.text; },
@@ -207,7 +213,7 @@ function gameInfo(key) {
 }
 
 // drawGame draws the round's game in the play area, dimmed if it isn't live.
-function drawGame(st, dim) {
+function drawGame(st, dim, after) {
   const mod = renderers[st.game];
   if (!mod || !st.view) return;
   ctx.save();
@@ -215,7 +221,7 @@ function drawGame(st, dim) {
   ctx.beginPath();
   ctx.rect(0, 0, AREA.w, AREA.h);
   ctx.clip();
-  mod.draw(ctx, st.view, { me: view.me, names: view.names, t: performance.now(), area: AREA });
+  mod.draw(ctx, st.view, { me: view.me, names: view.names, t: performance.now(), area: AREA, after });
   if (dim) {
     ctx.fillStyle = 'rgba(12, 11, 22, 0.62)';
     ctx.fillRect(0, 0, AREA.w, AREA.h);
@@ -324,10 +330,15 @@ function frame() {
     drawTitle();
   } else {
     const live = st.phase === 'play';
-    drawGame(st, !live);
+    // For a moment after a round ends, the game stays bright, and its
+    // renderer is told how long it's been, so a winning blow can play
+    // out before the result card covers it.
+    const after = view.endedAt === null ? null : performance.now() - view.endedAt;
+    const settling = after !== null && after < AFTERMATH;
+    drawGame(st, !live && !settling, after);
     drawHud(st);
     if (st.phase === 'intro') drawIntro(st);
-    if (st.phase === 'result') drawResult(st);
+    if (st.phase === 'result' && !settling) drawResult(st);
     if (st.phase === 'over') drawOver(st);
     if (view.notice && !live) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
   }
