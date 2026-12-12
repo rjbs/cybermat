@@ -139,6 +139,19 @@ $('copy-link').addEventListener('click', async () => {
     $('invite-link').select();
   }
 });
+// toggleFullScreen puts the board, and nothing else on the page, on the
+// whole screen, or takes it back off.  Safari before 16.4 knows only the
+// webkit-prefixed calls.
+function toggleFullScreen() {
+  const stage = $('stage');
+  if (document.fullscreenElement ?? document.webkitFullscreenElement) {
+    (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
+  } else {
+    (stage.requestFullscreen ?? stage.webkitRequestFullscreen).call(stage);
+  }
+}
+$('full-screen').addEventListener('click', e => { e.currentTarget.blur(); toggleFullScreen(); });
+
 for (const sel of document.querySelectorAll('select')) {
   sel.addEventListener('change', () => sel.blur());
 }
@@ -151,6 +164,10 @@ function setHeld(next) {
 
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;
+  if (e.code === 'KeyF') {
+    toggleFullScreen();
+    return;
+  }
   if (e.code === 'KeyM') {
     if (!sound.toggleMute()) sound.blip();
     return;
@@ -181,6 +198,8 @@ function resize() {
   canvas.height = Math.round(canvas.clientWidth * H / W * dpr);
 }
 addEventListener('resize', resize);
+document.addEventListener('fullscreenchange', resize);
+document.addEventListener('webkitfullscreenchange', resize);
 resize();
 
 function gameInfo(key) {

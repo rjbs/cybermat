@@ -16,6 +16,13 @@
   }
   h1 { font-size: 28px; line-height: 1.05; margin: 4px 0 14px; width: min(960px, 100%); letter-spacing: 0.25em; text-transform: uppercase; color: var(--p0); text-shadow: 0 0 12px rgb(255 94 168 / .45); }
   canvas { width: min(960px, 100%); aspect-ratio: 960 / 640; border-radius: 6px; box-shadow: 0 0 0 1px var(--line), 0 0 40px rgb(60 207 230 / .08); }
+  #stage { width: min(960px, 100%); display: flex; justify-content: center; align-items: center; }
+  #stage canvas { width: 100%; }
+  /* Full screen: the board as large as fits, letterboxed on black. */
+  #stage:fullscreen { width: 100vw; height: 100vh; background: #000; }
+  #stage:fullscreen canvas { width: min(100vw, 150vh); border-radius: 0; box-shadow: none; }
+  #stage:-webkit-full-screen { width: 100vw; height: 100vh; background: #000; }
+  #stage:-webkit-full-screen canvas { width: min(100vw, 150vh); border-radius: 0; box-shadow: none; }
   .panel { width: min(960px, 100%); display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 18px; }
   label { display: flex; gap: 8px; align-items: center; color: var(--mute); }
   select { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; font: inherit; font-size: 16px; min-height: 44px; }
@@ -33,11 +40,12 @@
 </head>
 <body>
 <h1>Duel Arcade</h1>
-<canvas id="board"></canvas>
+<div id="stage"><canvas id="board"></canvas></div>
 
 <div class="panel">
   <button id="play-cpu">Play the CPU</button>
   <button id="play-friend">Play a friend</button>
+  <button id="full-screen">Full screen</button>
   <div id="invite" hidden>
     <input id="invite-link" readonly aria-label="Invite link">
     <button id="copy-link">Copy</button>
@@ -67,7 +75,7 @@
   </p>
   <p>
     <b>Arrows</b> or <b>WASD</b> move · <b>Space</b> (or Z) is the main button · <b>Shift</b> (or X) is the second ·
-    <b>M</b> sound on/off. Settings apply from the next series.
+    <b>M</b> sound on/off · <b>F</b> full screen. Settings apply from the next series.
   </p>
 </div>
 
