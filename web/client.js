@@ -8,11 +8,13 @@
 // up.
 
 import { makeRenderer } from './render.js';
+import * as sound from './sound.js';
 
 const KEYMAP = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   Space: 'fire', Enter: 'fire',
+  KeyM: 'mute',
 };
 
 const $ = id => document.getElementById(id);
@@ -75,6 +77,7 @@ const handlers = {
     doneAt = null;
   },
   state(m) {
+    if (m.phase === 'play' && view.state?.phase !== 'play') sound.roundStart();
     view.state = m;
     const side = m.sideOf[view.me];
     if (side !== view.mySide) {
@@ -145,6 +148,10 @@ function newRound() {
 
 function press(k) {
   const st = view.state;
+  if (k === 'mute') {
+    if (!sound.toggleMute()) sound.blip();
+    return;
+  }
   if (k === 'fire') {
     const settled = doneAt !== null && performance.now() - doneAt > 600;
     if (!st) {
@@ -163,6 +170,7 @@ addEventListener('keydown', e => {
   const k = KEYMAP[e.code];
   if (!k || e.target instanceof HTMLInputElement) return;
   e.preventDefault();
+  sound.unlock();
   if (!e.repeat) press(k);
 });
 for (const sel of document.querySelectorAll('select')) {
