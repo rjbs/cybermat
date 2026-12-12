@@ -54,6 +54,60 @@ type Game interface {
 	Result() Result
 }
 
+// A game with a Setup has things that hold for a whole round: the map or
+// layout, and the sizes and limits its renderer draws by.  Setup is sent
+// to clients as each phase of a round begins, and View then need carry
+// only what changes.  It's how a renderer learns the game's constants,
+// rather than keeping copies of them.
+type SetupGame interface {
+	Setup() any
+}
+
+// A game with Events reports what happened in its last Step that clients
+// should mark with a sound or an effect: something fired, a hit, a player
+// destroyed.  Events are delivered to clients even when the states around
+// them aren't.
+type EventGame interface {
+	Events() []Event
+}
+
+// Event is one happening in a game.  Kind is one of the kinds below where
+// one fits, so that the client can give it a sound shared by every game,
+// or a kind of the game's own.
+type Event struct {
+	Kind   string `json:"kind"`
+	Player int    `json:"player"` // whom it happened to or was done by, or -1
+	// X and Y place it in the play area, for an effect drawn there.
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+const (
+	Fire      = "fire"      // a player shot, threw or launched something
+	Bounce    = "bounce"    // something rebounded off a paddle, wall or block
+	Score     = "score"     // Player scored a point
+	Hit       = "hit"       // Player was hit, but plays on
+	Destroyed = "destroyed" // Player was destroyed; an explosion goes at X, Y
+	Landed    = "landed"    // Player came safely to rest
+	Cleared   = "cleared"   // Player cleared something away, such as lines
+)
+
+// SetupOf is g's setup, or nil if it has none.
+func SetupOf(g Game) any {
+	if s, ok := g.(SetupGame); ok {
+		return s.Setup()
+	}
+	return nil
+}
+
+// EventsOf is what g reports happened in its last Step, if anything.
+func EventsOf(g Game) []Event {
+	if e, ok := g.(EventGame); ok {
+		return e.Events()
+	}
+	return nil
+}
+
 // A CPU plays one seat.  It's asked for its input before every Step, and
 // is given the game it was made for.
 type CPU interface {

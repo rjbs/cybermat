@@ -78,11 +78,14 @@ func (p *peer) send(msg any) {
 }
 
 // offer queues a message that may be dropped if the client is behind, such
-// as a state update that the next tick's will supersede.
-func (p *peer) offer(msg any) {
+// as a state update that the next tick's will supersede, and says whether
+// it was queued.
+func (p *peer) offer(msg any) bool {
 	select {
 	case p.out <- msg:
+		return true
 	default:
+		return false
 	}
 }
 

@@ -47,6 +47,8 @@ type series struct {
 	info *game.Info
 	g    game.Game
 	cpu  game.CPU
+	// events gathers what the game reports happening, until it's taken.
+	events []game.Event
 
 	held, pressed [2]game.Buttons
 }
@@ -166,6 +168,7 @@ func (s *series) play() {
 	}
 	s.pressed = [2]game.Buttons{}
 	s.g.Step(in)
+	s.events = append(s.events, game.EventsOf(s.g)...)
 
 	r := s.g.Result()
 	if !r.Done && s.tick >= s.info.Limit {
@@ -185,6 +188,15 @@ func (s *series) play() {
 // is the first word of it.
 func (s *series) fresh() bool { return s.tick == 0 }
 
+// takeEvents hands over the events gathered since it was last called.
+func (s *series) takeEvents() []game.Event {
+	ev := s.events
+	s.events = nil
+	return ev
+}
+
+// state is the series as clients see it.  The game's setup goes with the
+// first state of each phase, which is always delivered.
 func (s *series) state() stateMsg {
 	st := stateMsg{
 		Type: "state", Phase: s.phase, Tick: s.tick, Round: s.round,
@@ -192,6 +204,9 @@ func (s *series) state() stateMsg {
 	}
 	if s.info != nil && s.phase != Lobby {
 		st.Game, st.Limit, st.View = s.info.Key, s.info.Limit, s.g.View()
+		if s.fresh() {
+			st.Setup = game.SetupOf(s.g)
+		}
 	}
 	return st
 }

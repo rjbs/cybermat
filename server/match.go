@@ -44,6 +44,12 @@ type stateMsg struct {
 	Game  string `json:"game,omitempty"`
 	Limit int    `json:"limit,omitempty"`
 	View  any    `json:"view,omitempty"`
+	// Setup is the game's setup, sent with the first state of each phase
+	// of a round.
+	Setup any `json:"setup,omitempty"`
+	// Events are what happened in the game since the last state this
+	// client was sent.
+	Events []game.Event `json:"events,omitempty"`
 	// Winner is the last round's winner (-1 for a tie) in the result
 	// phase, and the series winner once it's over.
 	Winner int `json:"winner"`
@@ -55,6 +61,9 @@ type match struct {
 	peers  [2]*peer
 	every  time.Duration
 	series *series
+	// pending holds each player's events not yet sent: a state offered to
+	// a client that's behind may be dropped, but its events mustn't be.
+	pending [2][]game.Event
 }
 
 func (s *Server) newMatch(peers [2]*peer) *match {
@@ -149,18 +158,25 @@ func (m *match) handle(player int, msg clientMsg) {
 // rounds go out only now and then, to keep clients in step.
 func (m *match) broadcast() {
 	s := m.series
+	ev := s.takeEvents()
+	for p := range m.pending {
+		m.pending[p] = append(m.pending[p], ev...)
+	}
 	fresh := s.fresh()
 	if !fresh && s.phase != Play && (s.phase == Lobby || s.phase == Over || s.tick%10 != 0) {
 		return
 	}
 	st := s.state()
-	for _, p := range m.peers {
-		switch {
-		case p == nil:
-		case fresh:
-			p.send(st)
-		default:
-			p.offer(st)
+	for i, p := range m.peers {
+		if p == nil {
+			continue
 		}
+		st.Events = m.pending[i]
+		if fresh {
+			p.send(st)
+		} else if !p.offer(st) {
+			continue
+		}
+		m.pending[i] = nil
 	}
 }

@@ -154,3 +154,41 @@ func TestPick(t *testing.T) {
 		}
 	}
 }
+
+// eventful is a fixed game with a setup that reports a score event on
+// every step.
+type eventful struct{ fixed }
+
+func (e *eventful) Setup() any { return "board" }
+func (e *eventful) Events() []game.Event {
+	return []game.Event{{Kind: game.Score, Player: e.tick % 2}}
+}
+
+// checkCarried starts a series of one eventful game, runs it `steps`
+// ticks, and checks whether the state then carries the setup and how many
+// events have been gathered.
+func checkCarried(t *testing.T, name string, steps int, wantSetup bool, wantEvents int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		info := stub("e", 0, 0, 1000)
+		info.New = func(uint64, game.Options) game.Game { return &eventful{} }
+		s := testSeries([]game.Info{info})
+		s.start(host, game.Normal, "")
+		for range steps {
+			s.step()
+		}
+		if got := s.state().Setup != nil; got != wantSetup {
+			t.Errorf("setup sent: %v, want %v", got, wantSetup)
+		}
+		if got := len(s.takeEvents()); got != wantEvents {
+			t.Errorf("%d events, want %d", got, wantEvents)
+		}
+	})
+}
+
+func TestCarried(t *testing.T) {
+	checkCarried(t, "intro begins", 0, true, 0)
+	checkCarried(t, "intro goes on", 1, false, 0)
+	checkCarried(t, "play begins", introTicks, true, 0)
+	checkCarried(t, "play goes on", introTicks+5, false, 5)
+}
