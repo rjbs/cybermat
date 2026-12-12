@@ -13,7 +13,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"circuitduel/engine"
+	"circuitduel/game"
+	"circuitduel/games"
 )
 
 type client struct {
@@ -26,7 +27,7 @@ type client struct {
 // connection to its WebSocket endpoint with the given query string.
 func testServer(t *testing.T) func(query string) *client {
 	t.Helper()
-	s := &Server{Static: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler)}
+	s := &Server{Static: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler), Tick: 200 * time.Microsecond}
 	hs := httptest.NewServer(s.Handler())
 	t.Cleanup(hs.Close)
 
@@ -76,41 +77,33 @@ func await[T any](c *client, typ string, ok func(T) bool) T {
 	}
 }
 
-func TestCPUMatch(t *testing.T) {
+func TestCPUSeries(t *testing.T) {
 	c := testServer(t)("")
 
 	hello := await[helloMsg](c, "hello", nil)
-	if hello.Rules.Rows != engine.Rows || hello.Player != 0 || hello.Opponent != "CPU" {
+	if hello.Player != 0 || hello.Opponent != "CPU" || len(hello.Games) == 0 {
 		t.Fatalf("unexpected hello: %+v", hello)
 	}
 
-	c.send(clientMsg{Type: "newRound", Skill: "bogus", Wiring: "bogus", Shots: [2]int{99, 3}})
-	round := await[roundMsg](c, "round", nil)
-	if len(round.Layouts[0].Stages) == 0 {
-		t.Fatal("round arrived without layouts")
+	c.send(clientMsg{Type: "start", Only: "pong"})
+	st := await[stateMsg](c, "state", func(s stateMsg) bool { return s.Phase == Intro })
+	if st.Game != "pong" || st.Round != 1 || st.View == nil {
+		t.Fatalf("series opened with %+v", st)
 	}
-	st := await[stateMsg](c, "state", nil)
-	if st.Phase != "choose" || st.Shots != [2]int{5, 3} {
-		t.Fatalf("after newRound: phase %s, shots %v (want choose, [5 3])", st.Phase, st.Shots)
+	await(c, "state", func(s stateMsg) bool { return s.Phase == Play })
+	st = await(c, "state", func(s stateMsg) bool { return s.Phase == Over })
+	if st.Winner < 0 || st.Wins[st.Winner] != winsNeeded {
+		t.Errorf("series over with winner %d, wins %v", st.Winner, st.Wins)
 	}
-
-	c.send(clientMsg{Type: "side", Side: 1})
-	await(c, "state", func(s stateMsg) bool { return s.SideOf == [2]int{1, 0} })
 
 	c.send(clientMsg{Type: "start"})
-	await(c, "state", func(s stateMsg) bool { return s.Phase == "play" })
-
-	c.send(clientMsg{Type: "fire", Row: 2})
-	st = await(c, "state", func(s stateMsg) bool { return s.Sides[1].Shots == 4 })
-	if st.Sides[1].Cursor != 2 {
-		t.Errorf("shot fired with cursor at %d, want 2", st.Sides[1].Cursor)
+	st = await(c, "state", func(s stateMsg) bool { return s.Phase == Intro })
+	if st.Round != 1 || st.Wins != [2]int{} {
+		t.Errorf("rematch opened with round %d, wins %v", st.Round, st.Wins)
 	}
-
-	c.send(clientMsg{Type: "newRound"})
-	await(c, "state", func(s stateMsg) bool { return s.Elapsed > 10 && s.Phase == "play" })
 }
 
-func TestFriendMatch(t *testing.T) {
+func TestFriendSeries(t *testing.T) {
 	dial := testServer(t)
 	host := dial("?host")
 	code := await[noticeMsg](host, "room", nil).Code
@@ -127,22 +120,8 @@ func TestFriendMatch(t *testing.T) {
 		t.Error("third player joining a full room got no error text")
 	}
 
-	guest.send(clientMsg{Type: "newRound", Wiring: "busy", Shots: [2]int{9, 1}})
-	st := await(host, "state", func(s stateMsg) bool { return s.Phase == "choose" })
-	if st.Shots != [2]int{5, 5} || st.Chooser != 0 {
-		t.Fatalf("guest-started round: shots %v chooser %d (want host's defaults, host chooses)", st.Shots, st.Chooser)
-	}
-
-	guest.send(clientMsg{Type: "side", Side: 0})
-	host.send(clientMsg{Type: "side", Side: 1})
-	await(guest, "state", func(s stateMsg) bool { return s.SideOf == [2]int{1, 0} })
-
 	guest.send(clientMsg{Type: "start"})
-	host.send(clientMsg{Type: "start"})
-	await(guest, "state", func(s stateMsg) bool { return s.Phase == "play" })
-
-	guest.send(clientMsg{Type: "fire", Row: 2})
-	await(host, "state", func(s stateMsg) bool { return s.Sides[0].Shots == 4 && s.Sides[0].Cursor == 2 })
+	await(host, "state", func(s stateMsg) bool { return s.Phase == Intro })
 
 	host.conn.CloseNow()
 	if left := await[noticeMsg](guest, "left", nil); left.Text == "" {
@@ -157,29 +136,67 @@ func TestJoinUnknownRoom(t *testing.T) {
 	}
 }
 
-const (
-	noRound = -99 // as prevWinner: there was no previous round
-	tie     = -1
-)
-
-func checkChooser(t *testing.T, name string, prevChooser, prevWinner int, vsCPU bool, want int) {
+// afterStarts sends a match in the lobby a start from each of the given
+// players in turn, each asking to play only `only`, and checks which game
+// the series settled on and whether it's running.
+func afterStarts(t *testing.T, name string, from []int, only string, wantOnly string, wantPhase Phase) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
-		var prev *engine.Game
-		if prevWinner != noRound {
-			prev = &engine.Game{Chooser: prevChooser, Result: &engine.Result{WinnerPlayer: prevWinner}}
+		m := (&Server{}).newMatch([2]*peer{})
+		for _, p := range from {
+			m.handle(p, clientMsg{Type: "start", Only: only})
 		}
-		if got := nextChooser(prev, vsCPU); got != want {
-			t.Errorf("got %d, want %d", got, want)
+		if m.only != wantOnly || m.phase != wantPhase {
+			t.Errorf("only %q, phase %s; want %q, %s", m.only, m.phase, wantOnly, wantPhase)
 		}
 	})
 }
 
-func TestNextChooser(t *testing.T) {
-	checkChooser(t, "first round, friends", 0, noRound, false, 0)
-	checkChooser(t, "host lost", 0, 1, false, 0)
-	checkChooser(t, "guest lost", 0, 0, false, 1)
-	checkChooser(t, "tie keeps chooser", 1, tie, false, 1)
-	checkChooser(t, "vs CPU, human lost", 0, 1, true, 0)
-	checkChooser(t, "vs CPU, human won", 0, 0, true, 0)
+func TestStart(t *testing.T) {
+	afterStarts(t, "host picks the game", []int{host}, "pong", "pong", Intro)
+	afterStarts(t, "guest can start, but not pick", []int{1}, "pong", "", Intro)
+	afterStarts(t, "unknown game means all", []int{host}, "nope", "", Intro)
+	afterStarts(t, "a running series ignores starts", []int{host, host}, "pong", "pong", Intro)
+}
+
+// checkPressed sends button states in turn, with no tick between, and
+// checks what the next tick will see as pressed.
+func checkPressed(t *testing.T, name string, helds []game.Buttons, want game.Buttons) {
+	t.Helper()
+	m := (&Server{}).newMatch([2]*peer{})
+	for _, h := range helds {
+		m.handle(0, clientMsg{Type: "buttons", Held: h})
+	}
+	if m.pressed[0] != want {
+		t.Errorf("%s: pressed %b, want %b", name, m.pressed[0], want)
+	}
+}
+
+func TestPressed(t *testing.T) {
+	checkPressed(t, "tap within a tick", []game.Buttons{game.A, 0}, game.A)
+	checkPressed(t, "held from before", []game.Buttons{game.Up, game.Up}, game.Up)
+	checkPressed(t, "second button", []game.Buttons{game.Up, game.Up | game.A}, game.Up|game.A)
+	checkPressed(t, "release only", []game.Buttons{0}, 0)
+}
+
+// TestPick plays three cycles through the games and checks that each
+// cycle has every game once and that no game ever follows itself.
+func TestPick(t *testing.T) {
+	m := (&Server{}).newMatch([2]*peer{})
+	n := len(games.All)
+	prev := ""
+	for cycle := 0; cycle < 3; cycle++ {
+		seen := map[string]bool{}
+		for i := 0; i < n; i++ {
+			info := m.pick()
+			if info.Key == prev && n > 1 {
+				t.Fatalf("cycle %d: %s followed itself", cycle, info.Key)
+			}
+			seen[info.Key] = true
+			m.info, prev = &info, info.Key
+		}
+		if len(seen) != n {
+			t.Errorf("cycle %d saw %d of %d games", cycle, len(seen), n)
+		}
+	}
 }

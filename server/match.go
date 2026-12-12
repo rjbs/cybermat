@@ -2,44 +2,31 @@ package server
 
 import (
 	"math/rand/v2"
+	"slices"
 	"time"
 
-	"circuitduel/engine"
+	"circuitduel/game"
+	"circuitduel/games"
 )
 
 // clientMsg is everything a client may send.  Fields not used by a given
 // Type are ignored.
 type clientMsg struct {
-	Type   string `json:"type"` // newRound, side, start, move, fire
-	Row    int    `json:"row"`
-	Side   int    `json:"side"`
-	Skill  string `json:"skill"`
-	Shots  [2]int `json:"shots"` // [sender's, opponent's]
-	Wiring string `json:"wiring"`
-}
-
-type rules struct {
-	Rows        int      `json:"rows"`
-	Stages      int      `json:"stages"`
-	TickHz      int      `json:"tickHz"`
-	MoveTicks   int      `json:"moveTicks"`
-	ChooseTicks int      `json:"chooseTicks"`
-	RoundTicks  int      `json:"roundTicks"`
-	Skills      []string `json:"skills"`
-	Wirings     []string `json:"wirings"`
+	Type  string       `json:"type"` // buttons, start
+	Held  game.Buttons `json:"held"`
+	Skill int          `json:"skill"`
+	Only  string       `json:"only"` // play only this game, if set
 }
 
 type helloMsg struct {
-	Type     string `json:"type"`
-	Player   int    `json:"player"`
-	Opponent string `json:"opponent"`
-	Host     bool   `json:"host"` // whether this player's settings are used
-	Rules    rules  `json:"rules"`
-}
-
-type roundMsg struct {
-	Type    string           `json:"type"`
-	Layouts [2]engine.Layout `json:"layouts"`
+	Type       string      `json:"type"`
+	Player     int         `json:"player"`
+	Opponent   string      `json:"opponent"`
+	Host       bool        `json:"host"` // whether this player's settings are used
+	TickHz     int         `json:"tickHz"`
+	IntroTicks int         `json:"introTicks"`
+	WinsNeeded int         `json:"winsNeeded"`
+	Games      []game.Info `json:"games"`
 }
 
 type noticeMsg struct {
@@ -48,51 +35,74 @@ type noticeMsg struct {
 	Text string `json:"text,omitempty"`
 }
 
-type sideView struct {
-	Cursor int                                   `json:"cursor"`
-	Shots  int                                   `json:"shots"`
-	Power  [engine.Stages + 1][engine.Rows]uint8 `json:"power"`
-}
+// Phase is where a series stands.
+type Phase string
+
+const (
+	Lobby  Phase = "lobby"  // no series yet; waiting for a start
+	Intro  Phase = "intro"  // a round's game is shown, not yet running
+	Play   Phase = "play"   // the round is running
+	Result Phase = "result" // the round is over and its winner shown
+	Over   Phase = "over"   // the series is decided; waiting for a rematch
+)
 
 type stateMsg struct {
-	Type      string            `json:"type"`
-	Tick      int               `json:"tick"`
-	Phase     engine.Phase      `json:"phase"`
-	Elapsed   int               `json:"elapsed"`
-	Chooser   int               `json:"chooser"`
-	Cells     [engine.Rows]int  `json:"cells"`
-	Contested [engine.Rows]bool `json:"contested"`
-	SideOf    [2]int            `json:"sideOf"`
-	Shots     [2]int            `json:"shots"`
-	Sides     [2]sideView       `json:"sides"`
-	Result    *engine.Result    `json:"result"`
+	Type  string `json:"type"`
+	Phase Phase  `json:"phase"`
+	// Tick counts ticks since the phase began.
+	Tick  int    `json:"tick"`
+	Round int    `json:"round"`
+	Wins  [2]int `json:"wins"`
+	Game  string `json:"game,omitempty"`
+	Limit int    `json:"limit,omitempty"`
+	View  any    `json:"view,omitempty"`
+	// Winner is the last round's winner (-1 for a tie) in the result
+	// phase, and the series winner once it's over.
+	Winner int `json:"winner"`
 }
 
 const (
-	host       = 0 // the player whose settings are used
-	tieRestart = engine.TickHz * 2
+	host        = 0 // the player whose settings are used
+	winsNeeded  = 3
+	introTicks  = game.TickHz * 5 / 2
+	resultTicks = game.TickHz * 5 / 2
 )
 
-// match runs games between two seats until a human in one of them leaves.
-// A nil peer is a seat played by the CPU.
+// match runs series of minigames between two seats until a human in one of
+// them leaves.  A nil peer is a seat played by the CPU.
 type match struct {
 	peers [2]*peer
+	rng   *rand.Rand
+	every time.Duration
 
-	game    *engine.Game
-	cpu     *engine.CPU
-	skill   string
-	wiring  string
-	shots   [2]int
-	doneFor int
-	sentEnd bool
+	skill int
+	only  string
+
+	phase  Phase
+	tick   int
+	round  int
+	wins   [2]int
+	winner int
+	bag    []game.Info // games still to come before any repeats
+
+	info *game.Info
+	g    game.Game
+	cpu  game.CPU
+
+	held, pressed [2]game.Buttons
 }
 
-func newMatch(peers [2]*peer) *match {
+func (s *Server) newMatch(peers [2]*peer) *match {
+	every := s.Tick
+	if every == 0 {
+		every = time.Second / game.TickHz
+	}
 	return &match{
-		peers:  peers,
-		skill:  "normal",
-		wiring: engine.DefaultWiring,
-		shots:  [2]int{5, 5},
+		peers: peers,
+		every: every,
+		rng:   rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())),
+		skill: game.Normal,
+		phase: Lobby,
 	}
 }
 
@@ -125,17 +135,13 @@ func (m *match) run() {
 		}
 		p.send(helloMsg{
 			Type: "hello", Player: player, Opponent: opponent, Host: player == host,
-			Rules: rules{
-				Rows: engine.Rows, Stages: engine.Stages, TickHz: engine.TickHz,
-				MoveTicks: engine.MoveTicks, ChooseTicks: engine.ChooseTicks,
-				RoundTicks: engine.RoundTicks,
-				Skills:     []string{"easy", "normal", "hard"},
-				Wirings:    []string{"simple", "normal", "busy"},
-			},
+			TickHz: game.TickHz, IntroTicks: introTicks, WinsNeeded: winsNeeded,
+			Games: games.All,
 		})
 	}
+	m.broadcastState()
 
-	ticker := time.NewTicker(time.Second / engine.TickHz)
+	ticker := time.NewTicker(m.every)
 	defer ticker.Stop()
 	for {
 		select {
@@ -150,7 +156,7 @@ func (m *match) run() {
 		case msg := <-m.inbox(1):
 			m.handle(1, msg)
 		case <-ticker.C:
-			m.tick()
+			m.step()
 		}
 	}
 }
@@ -161,133 +167,154 @@ func (m *match) abandon(survivor int) {
 	}
 }
 
-func (m *match) broadcast(msg any) {
-	for _, p := range m.peers {
-		if p != nil {
-			p.send(msg)
-		}
-	}
-}
-
+// broadcastState sends the state to both players.  Most states are offered,
+// to be dropped by a client that has fallen behind, since the next tick's
+// will replace it; but the first of a phase is sent, since nothing may
+// follow it for a while.
 func (m *match) broadcastState() {
 	st := m.state()
 	for _, p := range m.peers {
-		if p != nil {
+		switch {
+		case p == nil:
+		case m.tick == 0:
+			p.send(st)
+		default:
 			p.offer(st)
 		}
 	}
 }
 
 func (m *match) handle(player int, msg clientMsg) {
-	g := m.game
-	if msg.Type == "newRound" {
-		if g == nil || (g.Phase == engine.Done && g.Result.WinnerPlayer >= 0) {
-			if player == host {
-				m.skill = validSkill(msg.Skill)
-				m.wiring = validWiring(msg.Wiring)
-				m.shots = [2]int{validShots(msg.Shots[0]), validShots(msg.Shots[1])}
-			}
-			m.newRound()
-		}
-		return
-	}
-	if g == nil {
-		return
-	}
 	switch msg.Type {
-	case "side":
-		g.ChooseSide(player, msg.Side)
+	case "buttons":
+		m.pressed[player] |= msg.Held &^ m.held[player]
+		m.held[player] = msg.Held
 	case "start":
-		g.Start(player)
-	case "move":
-		g.MoveTo(player, msg.Row)
-	case "fire":
-		g.Fire(player, msg.Row)
+		if m.phase != Lobby && m.phase != Over {
+			return
+		}
+		if player == host {
+			m.skill = max(game.Easy, min(game.Hard, msg.Skill))
+			m.only = ""
+			if _, ok := games.ByKey(msg.Only); ok {
+				m.only = msg.Only
+			}
+		}
+		m.wins, m.round, m.bag = [2]int{}, 0, nil
+		m.nextRound()
 	}
 }
 
-func validSkill(s string) string {
-	if _, ok := engine.Skills[s]; ok {
-		return s
+// pick chooses the next round's game.  Each game comes up once, in random
+// order, before any comes up again, and no game follows itself.
+func (m *match) pick() game.Info {
+	if info, ok := games.ByKey(m.only); ok {
+		return info
 	}
-	return "normal"
+	if len(m.bag) == 0 {
+		m.bag = slices.Clone(games.All)
+		m.rng.Shuffle(len(m.bag), func(i, j int) { m.bag[i], m.bag[j] = m.bag[j], m.bag[i] })
+		if m.info != nil && len(m.bag) > 1 && m.bag[0].Key == m.info.Key {
+			m.bag[0], m.bag[1] = m.bag[1], m.bag[0]
+		}
+	}
+	info := m.bag[0]
+	m.bag = m.bag[1:]
+	return info
 }
 
-func validWiring(w string) string {
-	if _, ok := engine.Wirings[w]; ok {
-		return w
-	}
-	return engine.DefaultWiring
-}
-
-func validShots(n int) int {
-	if n < 1 || n > 9 {
-		return 5
-	}
-	return n
-}
-
-// nextChooser says who picks a side in the next round.  Against the CPU,
-// the human always does.  Between humans, the last round's loser does; the
-// host picks first, and after a tie the same player picks again.
-func nextChooser(prev *engine.Game, vsCPU bool) int {
+func (m *match) behind() int {
 	switch {
-	case vsCPU || prev == nil || prev.Result == nil:
-		return host
-	case prev.Result.WinnerPlayer < 0:
-		return prev.Chooser
+	case m.wins[0] < m.wins[1]:
+		return 0
+	case m.wins[1] < m.wins[0]:
+		return 1
 	}
-	return 1 - prev.Result.WinnerPlayer
+	return -1
 }
 
-func (m *match) newRound() {
-	seed := rand.Uint64()
-	chooser := nextChooser(m.game, m.vsCPU())
-	m.game = engine.New(engine.Options{
-		Seed: seed, Shots: m.shots, Wiring: m.wiring, Chooser: chooser,
-	})
+func (m *match) nextRound() {
+	info := m.pick()
+	seed := m.rng.Uint64()
+	m.info = &info
+	m.g = info.New(seed, game.Options{Behind: m.behind()})
 	m.cpu = nil
 	if m.vsCPU() {
-		m.cpu = engine.NewCPU(1, m.skill, seed^0x5851f42d4c957f2d)
+		m.cpu = info.CPU(m.g, 1, m.skill, seed^0x5851f42d4c957f2d)
 	}
-	m.doneFor, m.sentEnd = 0, false
-	m.broadcast(roundMsg{Type: "round", Layouts: m.game.Layouts})
+	m.round++
+	m.setPhase(Intro)
+}
+
+func (m *match) setPhase(p Phase) {
+	m.phase, m.tick = p, 0
 	m.broadcastState()
 }
 
-func (m *match) tick() {
-	g := m.game
-	if g == nil {
+func (m *match) step() {
+	m.tick++
+	switch m.phase {
+	case Lobby, Over:
 		return
-	}
-	if g.Phase == engine.Done {
-		if !m.sentEnd {
-			m.sentEnd = true
-			m.broadcastState()
+	case Intro:
+		if m.tick >= introTicks {
+			m.pressed = [2]game.Buttons{}
+			m.setPhase(Play)
+			return
 		}
-		if g.Result.WinnerPlayer < 0 {
-			if m.doneFor++; m.doneFor >= tieRestart {
-				m.newRound()
+	case Play:
+		m.play()
+		return
+	case Result:
+		if m.tick >= resultTicks {
+			if w := m.winner; w >= 0 && m.wins[w] >= winsNeeded {
+				m.setPhase(Over)
+			} else {
+				m.nextRound()
 			}
+			return
 		}
-		return
+	}
+	// Intro and result screens only change on a timer, so the clients need
+	// hearing from only now and then, to stay in step.
+	if m.tick%10 == 0 {
+		m.broadcastState()
+	}
+}
+
+func (m *match) play() {
+	var in [2]game.Input
+	for p := range in {
+		in[p] = game.Input{Held: m.held[p], Pressed: m.pressed[p]}
 	}
 	if m.cpu != nil {
-		m.cpu.Act(g)
+		in[1] = m.cpu.Think(m.g)
 	}
-	g.Step()
-	m.broadcastState()
+	m.pressed = [2]game.Buttons{}
+	m.g.Step(in)
+
+	r := m.g.Result()
+	if !r.Done && m.tick >= m.info.Limit {
+		r = game.Tie
+	}
+	if !r.Done {
+		m.broadcastState()
+		return
+	}
+	m.winner = r.Winner
+	if r.Winner >= 0 {
+		m.wins[r.Winner]++
+	}
+	m.setPhase(Result)
 }
 
 func (m *match) state() stateMsg {
-	g := m.game
 	st := stateMsg{
-		Type: "state", Tick: g.Tick, Phase: g.Phase, Elapsed: g.Elapsed(),
-		Chooser: g.Chooser, Cells: g.Cells, Contested: g.Contested,
-		SideOf: g.SideOf, Shots: g.Shots, Result: g.Result,
+		Type: "state", Phase: m.phase, Tick: m.tick, Round: m.round,
+		Wins: m.wins, Winner: m.winner,
 	}
-	for s, side := range g.Sides {
-		st.Sides[s] = sideView{Cursor: side.Cursor, Shots: side.Shots, Power: side.Power}
+	if m.info != nil && m.phase != Lobby {
+		st.Game, st.Limit, st.View = m.info.Key, m.info.Limit, m.g.View()
 	}
 	return st
 }

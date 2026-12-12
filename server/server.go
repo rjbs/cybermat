@@ -1,7 +1,8 @@
-// Package server runs circuit duel matches for browsers over WebSockets.
+// Package server runs series of minigames for browsers over WebSockets.
 //
-// The server is authoritative: clients send intents (move toward a row,
-// fire at a row, pick a side) and receive the game's state every tick.
+// The server is authoritative: clients send their button states and
+// receive the series' state, including the current game's view, every
+// tick.
 //
 // A connection to /ws plays the CPU.  One to /ws?host opens a room and is
 // told its code; one to /ws?room=CODE joins that room, and the two play.
@@ -14,6 +15,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -22,6 +24,9 @@ import (
 type Server struct {
 	Static fs.FS
 	Log    *slog.Logger
+	// Tick is how long a game tick lasts; zero means the real rate.  Tests
+	// shorten it.
+	Tick time.Duration
 
 	mu    sync.Mutex
 	rooms map[string]*room
@@ -55,7 +60,7 @@ func (s *Server) serveWS(w http.ResponseWriter, r *http.Request) {
 		s.host(ctx, conn)
 	default:
 		s.Log.Info("cpu match started", "remote", r.RemoteAddr)
-		newMatch([2]*peer{startPeer(ctx, conn), nil}).run()
+		s.newMatch([2]*peer{startPeer(ctx, conn), nil}).run()
 		s.Log.Info("cpu match ended", "remote", r.RemoteAddr)
 	}
 }
@@ -102,7 +107,7 @@ func (s *Server) host(ctx context.Context, conn *websocket.Conn) {
 	select {
 	case g := <-rm.guest:
 		s.Log.Info("friend match started", "code", code)
-		newMatch([2]*peer{p, g}).run()
+		s.newMatch([2]*peer{p, g}).run()
 		s.Log.Info("friend match ended", "code", code)
 	case <-p.done():
 		s.takeRoom(code)

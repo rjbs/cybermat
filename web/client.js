@@ -1,34 +1,38 @@
-// The browser side: sends intents to the server, draws what it sends back.
+// The browser side: sends button states to the server and draws what it
+// sends back.  The series around the games (title, round cards, the HUD,
+// results) is drawn here; each game's own view is drawn by its module in
+// games/, which exports draw(ctx, view, frame).
 //
-// The one thing the client predicts is its own cursor.  Each keypress moves
-// it one row at once and tells the server where it's headed; the server
-// follows at its speed limit, so a burst of quick taps may leave it briefly
-// behind.  A shot is sent with the row it's meant for, so it lands where
-// the player saw the cursor even if the server's cursor is still catching
-// up.
+// The client predicts nothing: on a local network the round trip is too
+// short to notice.
 
-import { makeRenderer } from './render.js';
 import * as sound from './sound.js';
+import {
+  W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
+  backdrop, scanlines, text, box, solid, stroke,
+} from './style.js';
 
+const BUTTONS = { up: 1, down: 2, left: 4, right: 8, a: 16, b: 32 };
 const KEYMAP = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  Space: 'fire', Enter: 'fire',
-  KeyM: 'mute',
+  Space: 'a', Enter: 'a', KeyZ: 'a',
+  KeyX: 'b', ShiftLeft: 'b', ShiftRight: 'b',
 };
+const TITLE = 'Duel Arcade';
 
 const $ = id => document.getElementById(id);
-const render = makeRenderer($('board'));
+const canvas = $('board');
+const ctx = canvas.getContext('2d');
 
 const view = {
   status: 'Connecting…', notice: '',
-  rules: null, rows: 12, stages: 4,
-  me: 0, opponent: 'CPU',
-  layouts: null, state: null,
-  mySide: null, myCursor: 0,
+  hello: null, me: 0, names: ['YOU', 'CPU'],
+  state: null,
 };
+const renderers = {};
 let ws = null;
-let doneAt = null;
+let held = 0;
 
 // What to connect as: { cpu: true }, { host: true }, or { room: code }.
 let mode = new URLSearchParams(location.search).get('room')
@@ -55,41 +59,34 @@ function setRoomInURL(code) {
 
 const handlers = {
   hello(m) {
-    Object.assign(view, {
-      rules: m.rules, rows: m.rules.rows, stages: m.rules.stages,
-      me: m.player, opponent: m.opponent,
-      notice: mode.cpu ? view.notice : '',
-      status: m.opponent === 'CPU' ? 'Space to begin' : 'Opponent here — Space to begin',
-    });
+    view.hello = m;
+    view.me = m.player;
+    view.names = m.player === 0 ? ['YOU', m.opponent] : [m.opponent, 'YOU'];
+    view.notice = mode.cpu ? view.notice : '';
+    view.status = m.opponent === 'CPU' ? 'Space to start' : 'Opponent here — Space to start';
     showInvite(null);
-    for (const id of ['wiring', 'skill', 'your-shots', 'cpu-shots']) $(id).disabled = !m.host;
+
+    const only = $('only');
+    const chosen = only.value;
+    only.replaceChildren(new Option('Random, best of five', ''));
+    for (const g of m.games) only.add(new Option(`Only ${g.name}`, g.key));
+    only.value = chosen;
+    for (const id of ['skill', 'only']) $(id).disabled = !m.host;
     $('settings-note').hidden = m.host;
     $('skill-label').hidden = m.opponent !== 'CPU';
+
+    for (const g of m.games) {
+      import(`./games/${g.key}.js`).then(mod => { renderers[g.key] = mod; });
+    }
   },
   room(m) {
     view.status = 'Waiting for your opponent…';
     view.notice = 'Send them the link below.';
     showInvite(m.code);
   },
-  round(m) {
-    view.layouts = m.layouts;
-    view.hasLed = false;
-    view.mySide = null;
-    doneAt = null;
-  },
   state(m) {
     if (m.phase === 'play' && view.state?.phase !== 'play') sound.roundStart();
     view.state = m;
-    const side = m.sideOf[view.me];
-    if (side !== view.mySide) {
-      view.mySide = side;
-      view.myCursor = m.sides[side].cursor;
-    }
-    if (m.phase === 'done' && doneAt === null) doneAt = performance.now();
-    if (m.phase === 'play' && !view.hasLed) {
-      const mine = m.cells.filter(c => c === 0).length;
-      view.hasLed = mine * 2 !== m.cells.length;
-    }
   },
   left(m) { view.notice = m.text; },
   error(m) { view.notice = m.text; },
@@ -103,7 +100,7 @@ function connect() {
     handlers[m.type]?.(m);
   };
   ws.onclose = () => {
-    Object.assign(view, { state: null, layouts: null });
+    Object.assign(view, { state: null, hello: null });
     showInvite(null);
     // An intended switch reconnects at once in the new mode.  Anything else
     // (opponent left, bad link, server restart) falls back to the CPU.
@@ -142,56 +139,180 @@ $('copy-link').addEventListener('click', async () => {
     $('invite-link').select();
   }
 });
-
-function newRound() {
-  view.notice = '';
-  send({
-    type: 'newRound', skill: $('skill').value, wiring: $('wiring').value,
-    shots: [+$('your-shots').value, +$('cpu-shots').value],
-  });
-}
-
-function press(k) {
-  const st = view.state;
-  if (k === 'mute') {
-    if (!sound.toggleMute()) sound.blip();
-    return;
-  }
-  if (k === 'fire') {
-    const settled = doneAt !== null && performance.now() - doneAt > 600;
-    if (!st) {
-      if (view.rules) newRound();
-    } else if (st.phase === 'done' && settled && st.result.winnerPlayer >= 0) newRound();
-    else if (st.phase === 'choose') send({ type: 'start' });
-    else if (st.phase === 'play') send({ type: 'fire', row: view.myCursor });
-  }
-  if (k === 'up' || k === 'down') moveCursor(k === 'up' ? -1 : 1);
-  if (st?.phase === 'choose' && (k === 'left' || k === 'right')) {
-    send({ type: 'side', side: k === 'left' ? 0 : 1 });
-  }
-}
-
-addEventListener('keydown', e => {
-  const k = KEYMAP[e.code];
-  if (!k || e.target instanceof HTMLInputElement) return;
-  e.preventDefault();
-  sound.unlock();
-  if (!e.repeat) press(k);
-});
 for (const sel of document.querySelectorAll('select')) {
   sel.addEventListener('change', () => sel.blur());
 }
 
-function moveCursor(dir) {
-  const st = view.state;
-  if (!st || st.phase === 'done' || view.mySide === null) return;
-  const row = (view.myCursor + dir + view.rows) % view.rows;
-  view.myCursor = row;
-  send({ type: 'move', row });
+function setHeld(next) {
+  if (next === held) return;
+  held = next;
+  send({ type: 'buttons', held });
+}
+
+addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (e.code === 'KeyM') {
+    if (!sound.toggleMute()) sound.blip();
+    return;
+  }
+  const k = KEYMAP[e.code];
+  if (!k) return;
+  e.preventDefault();
+  sound.unlock();
+  if (e.repeat) return;
+  setHeld(held | BUTTONS[k]);
+  const phase = view.state?.phase;
+  if (k === 'a' && view.hello && (phase === 'lobby' || phase === 'over')) {
+    view.notice = '';
+    send({ type: 'start', skill: +$('skill').value, only: $('only').value });
+  }
+});
+addEventListener('keyup', e => {
+  const k = KEYMAP[e.code];
+  if (k) setHeld(held & ~BUTTONS[k]);
+});
+addEventListener('blur', () => setHeld(0));
+
+// --- drawing -------------------------------------------------------------
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(canvas.clientWidth * dpr);
+  canvas.height = Math.round(canvas.clientWidth * H / W * dpr);
+}
+addEventListener('resize', resize);
+resize();
+
+function gameInfo(key) {
+  return view.hello?.games.find(g => g.key === key);
+}
+
+// drawGame draws the round's game in the play area, dimmed if it isn't live.
+function drawGame(st, dim) {
+  const mod = renderers[st.game];
+  if (!mod || !st.view) return;
+  ctx.save();
+  ctx.translate(0, HUD);
+  ctx.beginPath();
+  ctx.rect(0, 0, AREA.w, AREA.h);
+  ctx.clip();
+  mod.draw(ctx, st.view, { me: view.me, names: view.names, t: performance.now(), area: AREA });
+  if (dim) {
+    ctx.fillStyle = 'rgba(12, 11, 22, 0.62)';
+    ctx.fillRect(0, 0, AREA.w, AREA.h);
+  }
+  ctx.restore();
+}
+
+function pips(x, player, dir) {
+  const need = view.hello?.winsNeeded ?? 3;
+  for (let i = 0; i < need; i++) {
+    const px = x + dir * i * 18 - (dir < 0 ? 12 : 0);
+    if (i < view.state.wins[player]) solid(ctx, px, 36, 12, 12, PLAYER[player], { blur: 6 });
+    else box(ctx, px, 36, 12, 12, DIM, { blur: 0 });
+  }
+}
+
+function drawHud(st) {
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, HUD);
+  stroke(ctx, [[0, HUD - 0.5], [W, HUD - 0.5]], DIM, { width: 1, blur: 0 });
+
+  text(ctx, view.names[0], 24, 20, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 2 });
+  text(ctx, view.names[1], W - 24, 20, { align: 'right', color: PLAYER[1], size: 16, weight: 700, spacing: 2 });
+  pips(24, 0, 1);
+  pips(W - 24, 1, -1);
+
+  const info = gameInfo(st.game);
+  const title = info ? `ROUND ${st.round}  ·  ${info.name.toUpperCase()}` : TITLE.toUpperCase();
+  text(ctx, title, W / 2, 20, { size: 15, color: INK, spacing: 3 });
+
+  if (st.phase === 'play') {
+    // A game may supply its own clock, [elapsed, total], for a timer that
+    // isn't simply the round's limit.
+    const [done, total] = st.view?.clock ?? [st.tick, st.limit];
+    const frac = Math.max(0, 1 - done / total);
+    ctx.fillStyle = DIM;
+    ctx.fillRect(W / 2 - 160, 38, 320, 4);
+    ctx.fillStyle = frac < 0.2 ? ACCENT : INK;
+    ctx.fillRect(W / 2 - 160, 38, 320 * frac, 4);
+  }
+}
+
+function card(lines, { tall = 180 } = {}) {
+  const y0 = HUD + AREA.h / 2 - tall / 2;
+  ctx.fillStyle = 'rgba(8, 7, 16, 0.86)';
+  ctx.fillRect(0, y0, W, tall);
+  stroke(ctx, [[0, y0], [W, y0]], DIM, { width: 1, blur: 0 });
+  stroke(ctx, [[0, y0 + tall], [W, y0 + tall]], DIM, { width: 1, blur: 0 });
+  for (const [str, dy, opts] of lines) text(ctx, str, W / 2, y0 + tall / 2 + dy, opts);
+}
+
+function drawIntro(st) {
+  const info = gameInfo(st.game);
+  if (!info) return;
+  const left = Math.max(0, 1 - st.tick / view.hello.introTicks);
+  card([
+    [info.name.toUpperCase(), -46, { size: 40, weight: 700, color: INK, spacing: 6 }],
+    [info.goal.toUpperCase(), 8, { size: 30, weight: 700, color: ACCENT, blur: 10, spacing: 4 }],
+    [info.controls, 52, { size: 15, color: MUTE }],
+  ], { tall: 200 });
+  ctx.fillStyle = ACCENT;
+  ctx.fillRect(W / 2 - 120 * left, HUD + AREA.h / 2 + 88, 240 * left, 2);
+}
+
+function nameWins(p) {
+  return view.names[p] === 'YOU' ? 'YOU WIN' : `${view.names[p]} WINS`;
+}
+
+function drawResult(st) {
+  const w = st.winner;
+  card([
+    [w < 0 ? 'DRAW' : `${nameWins(w)} THE ROUND`, -12,
+     { size: 34, weight: 700, color: w < 0 ? INK : PLAYER[w], blur: 8, spacing: 3 }],
+    [w < 0 ? 'No point — on to the next' : `${st.wins[0]} – ${st.wins[1]}`, 32, { size: 16, color: MUTE }],
+  ], { tall: 140 });
+}
+
+function drawOver(st) {
+  const w = st.winner;
+  card([
+    [`${nameWins(w)} THE SERIES`, -22, { size: 40, weight: 700, color: PLAYER[w], blur: 10, spacing: 4 }],
+    [`${st.wins[0]} – ${st.wins[1]}     Space for a rematch`, 30, { size: 16, color: MUTE }],
+  ]);
+}
+
+function drawTitle() {
+  const cy = HUD + AREA.h / 2;
+  text(ctx, TITLE.toUpperCase(), W / 2, cy - 110, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
+  text(ctx, 'Best of five.  A different game every round.', W / 2, cy - 50, { size: 17, color: MUTE });
+  const games = view.hello?.games ?? [];
+  games.forEach((g, i) => {
+    const col = i % 3, row = Math.floor(i / 3);
+    text(ctx, g.name.toUpperCase(), W / 2 + (col - 1) * 220, cy + 4 + row * 28, { size: 14, color: INK, spacing: 3 });
+  });
+  const y = cy + 40 + Math.ceil(games.length / 3) * 28;
+  text(ctx, view.status, W / 2, y, { size: 20, weight: 700, color: PLAYER[1], blur: 6 });
+  if (view.notice) text(ctx, view.notice, W / 2, y + 34, { size: 16, color: ACCENT });
 }
 
 function frame() {
-  render(view);
+  const scale = canvas.width / W;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  backdrop(ctx, W, H);
+  const st = view.state;
+  if (!st || st.phase === 'lobby') {
+    drawTitle();
+  } else {
+    const live = st.phase === 'play';
+    drawGame(st, !live);
+    drawHud(st);
+    if (st.phase === 'intro') drawIntro(st);
+    if (st.phase === 'result') drawResult(st);
+    if (st.phase === 'over') drawOver(st);
+    if (view.notice && !live) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
+  }
+  scanlines(ctx, W, H);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -1,61 +1,28 @@
-// Draws the board from the server's state.  Nothing here knows the rules;
-// it only shows what the server says is powered, latched, and claimed.
+// Circuit Duel: draws the transfer game's view.  Nothing here knows the
+// rules; it only shows what the server says is powered, latched, and
+// claimed.  Each side is drawn in the color of the player holding it.
 
-export const COLORS = ['#ff5436', '#4b9dff'];
+import { PLAYER, INK, MUTE, DIM, BG, ACCENT, stroke, solid, box, text } from '../style.js';
 
-const W = 960, H = 640;
-const BG = '#0c3326', DIM = '#6b4a2a', BOTH = '#fff7e0', TEXT = '#e8f0e4';
-const FONT = '"Chakra Petch", ui-monospace, monospace';
-
-const TOP = 120, ROW_H = 38;
-const CELL_W = 56, CX = W / 2;
+const TOP = 70, ROW_H = 38;
+const CELL_W = 56;
 const EDGE_X = 120;
-const INNER_X = CX - CELL_W / 2;
-const ry = r => TOP + (r + 0.5) * ROW_H;
+const BOTH = INK;
 
-export function makeRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
+export function draw(ctx, v, f) {
+  const { w } = f.area;
+  const cx = w / 2, innerX = cx - CELL_W / 2;
+  const ry = r => TOP + (r + 0.5) * ROW_H;
+  const owner = s => v.sideOf.indexOf(s);
+  const sideColor = s => PLAYER[owner(s)];
 
-  function resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const cssW = canvas.clientWidth;
-    canvas.width  = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssW * H / W * dpr);
-    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-  }
-  window.addEventListener('resize', resize);
-  resize();
+  // A wire's color: the side's own when it carries that side's power, the
+  // opponent's when it carries theirs (past an inverter), pale for both.
+  const wireColor = (mask, s) =>
+    mask === 3 ? BOTH : mask === 1 ? sideColor(s) : mask === 2 ? sideColor(1 - s) : DIM;
 
-  function text(str, x, y, { size = 16, color = TEXT, weight = 600 } = {}) {
-    ctx.font = `${weight} ${size}px ${FONT}`;
-    ctx.fillStyle = color;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(str, x, y);
-  }
-
-  function strokeColor(mask, s) {
-    if (mask === 3) return BOTH;
-    if (mask === 1) return COLORS[s];
-    if (mask === 2) return COLORS[1 - s];
-    return DIM;
-  }
-
-  function path(points, mask, s) {
-    const color = strokeColor(mask, s);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = mask ? 4 : 3;
-    ctx.shadowColor = mask ? color : 'transparent';
-    ctx.shadowBlur = mask ? 10 : 0;
-    ctx.beginPath();
-    ctx.moveTo(...points[0]);
-    for (const p of points.slice(1)) ctx.lineTo(...p);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-  }
-
-  // A triangle centered at (x, y), pointing in direction dir (+1 or -1 in x).
-  function triangle(x, y, dir, fill, stroke) {
+  function triangle(x, y, dir, fill, edge) {
+    ctx.save();
     ctx.beginPath();
     ctx.moveTo(x + dir * 9, y);
     ctx.lineTo(x - dir * 7, y - 9);
@@ -63,31 +30,32 @@ export function makeRenderer(canvas) {
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = stroke;
+    ctx.strokeStyle = edge;
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.restore();
   }
 
-  function drawSide(view, s) {
-    const { state, layouts, stages } = view;
-    const X = x => s === 0 ? x : W - x;
-    const bx = b => X(EDGE_X + b * (INNER_X - EDGE_X) / stages);
+  function drawSide(s) {
+    const X = x => s === 0 ? x : w - x;
+    const bx = b => X(EDGE_X + b * (innerX - EDGE_X) / v.stages);
     const toward = s === 0 ? 1 : -1;
-    const power = state.sides[s].power;
+    const power = v.sides[s].power;
     const mask = (b, r) => power[b][r];
+    const wire = (pts, m) => stroke(ctx, pts, wireColor(m, s), { width: m ? 3 : 2, blur: m ? 8 : 0 });
     const deadEnd = (x, y, m) => {
-      const color = strokeColor(m, s);
-      triangle(x, y, -toward, BG, color === DIM ? TEXT : color);
+      const color = wireColor(m, s);
+      triangle(x, y, -toward, BG, color === DIM ? MUTE : color);
     };
 
-    layouts[s].stages.forEach((els, b) => {
+    v.layouts[s].stages.forEach((els, b) => {
       const x0 = bx(b), x1 = bx(b + 1), xm = (x0 + x1) / 2;
       for (const el of els) {
-        for (const r of el.from) path([[x0, ry(r)], [xm, ry(r)]], mask(b, r), s);
-        for (const r of el.to)   path([[xm, ry(r)], [x1, ry(r)]], mask(b + 1, r), s);
+        for (const r of el.from) wire([[x0, ry(r)], [xm, ry(r)]], mask(b, r));
+        for (const r of el.to) wire([[xm, ry(r)], [x1, ry(r)]], mask(b + 1, r));
         for (const r of el.stubs ?? []) {
           const xd = xm - toward * 22;
-          path([[x0, ry(r)], [xd, ry(r)]], mask(b, r), s);
+          wire([[x0, ry(r)], [xd, ry(r)]], mask(b, r));
           deadEnd(xd, ry(r), mask(b, r));
         }
 
@@ -97,18 +65,20 @@ export function makeRenderer(canvas) {
 
         switch (el.kind) {
           case 'fork':
-            path([[xm, ry(top)], [xm, ry(bottom)]], mask(b, r), s);
-            ctx.fillStyle = strokeColor(mask(b, r), s);
+            wire([[xm, ry(top)], [xm, ry(bottom)]], mask(b, r));
+            ctx.fillStyle = wireColor(mask(b, r), s);
             ctx.beginPath(); ctx.arc(xm, ry(r), 5, 0, Math.PI * 2); ctx.fill();
             break;
           case 'and': {
             const on = mask(b + 1, el.to[0]);
-            ctx.fillStyle = on ? COLORS[s] : BG;
-            ctx.strokeStyle = on ? COLORS[s] : TEXT;
+            ctx.save();
+            ctx.fillStyle = on ? sideColor(s) : BG;
+            ctx.strokeStyle = on ? sideColor(s) : MUTE;
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.roundRect(xm - 8, ry(top) - 8, 16, ry(bottom) - ry(top) + 16, 8);
             ctx.fill(); ctx.stroke();
+            ctx.restore();
             break;
           }
           case 'dead':
@@ -116,124 +86,79 @@ export function makeRenderer(canvas) {
             break;
           case 'latch': {
             const on = mask(b + 1, r);
-            triangle(xm, ry(r), toward, on ? strokeColor(on, s) : BG, on ? strokeColor(on, s) : TEXT);
+            triangle(xm, ry(r), toward, on ? wireColor(on, s) : BG, on ? wireColor(on, s) : MUTE);
             break;
           }
           case 'invert':
-            ctx.fillStyle = COLORS[1 - s];
-            ctx.strokeStyle = BG;
-            ctx.lineWidth = 2;
-            ctx.fillRect(xm - 8, ry(r) - 8, 16, 16);
-            ctx.strokeRect(xm - 8, ry(r) - 8, 16, 16);
+            solid(ctx, xm - 8, ry(r) - 8, 16, 16, sideColor(1 - s), { blur: 4 });
             break;
         }
       }
     });
 
-    for (let r = 0; r < view.rows; r++) {
-      ctx.fillStyle = mask(0, r) ? COLORS[s] : DIM;
+    for (let r = 0; r < v.rows; r++) {
+      ctx.fillStyle = mask(0, r) ? sideColor(s) : DIM;
       ctx.fillRect(Math.min(X(EDGE_X - 10), X(EDGE_X)), ry(r) - 5, 10, 10);
     }
 
-    const cursor = s === view.mySide ? view.myCursor : state.sides[s].cursor;
-    const cy = ry(cursor), cx = X(EDGE_X - 30);
-    ctx.fillStyle = COLORS[s];
-    ctx.shadowColor = COLORS[s]; ctx.shadowBlur = 12;
+    const player = owner(s);
+    const cursor = player === f.me ? v.targets[player] : v.sides[s].cursor;
+    const cy = ry(cursor), cxr = X(EDGE_X - 30);
+    ctx.save();
+    ctx.fillStyle = sideColor(s);
+    ctx.shadowColor = sideColor(s); ctx.shadowBlur = 12;
     ctx.beginPath();
-    ctx.moveTo(cx + toward * 12, cy); ctx.lineTo(cx - toward * 8, cy - 10); ctx.lineTo(cx - toward * 8, cy + 10);
+    ctx.moveTo(cxr + toward * 12, cy); ctx.lineTo(cxr - toward * 8, cy - 10); ctx.lineTo(cxr - toward * 8, cy + 10);
     ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0;
+    ctx.restore();
 
-    const player = state.sideOf.indexOf(s);
-    const shots = state.phase === 'choose' ? state.shots[player] : state.sides[s].shots;
-    text(player === view.me ? 'YOU' : view.opponent, X(EDGE_X - 30), 52,
-         { color: COLORS[s], size: 18, weight: 700 });
+    const shots = v.phase === 'choose' ? v.shots[player] : v.sides[s].shots;
+    text(ctx, f.names[player], X(EDGE_X - 30), 24, { color: sideColor(s), size: 16, weight: 700, spacing: 2 });
     for (let i = 0; i < shots; i++) {
-      ctx.fillStyle = COLORS[s];
-      ctx.fillRect(X(EDGE_X + 20 + i * 18) - 5, 47, 10, 10);
+      solid(ctx, X(EDGE_X + 20 + i * 18) - 5, 19, 10, 10, sideColor(s), { blur: 4 });
     }
   }
 
-  function drawCenter(view) {
-    const { state } = view;
-    const flicker = Math.floor(state.tick / 3) % 2;
-    for (let r = 0; r < view.rows; r++) {
-      ctx.fillStyle = state.contested[r] ? COLORS[flicker] : COLORS[state.cells[r]];
-      ctx.globalAlpha = state.contested[r] ? 0.7 : 1;
-      ctx.fillRect(INNER_X + 2, ry(r) - ROW_H / 2 + 3, CELL_W - 4, ROW_H - 6);
-      ctx.globalAlpha = 1;
+  function drawCenter() {
+    const flicker = Math.floor(v.tick / 3) % 2;
+    for (let r = 0; r < v.rows; r++) {
+      const color = v.contested[r] ? sideColor(flicker) : sideColor(v.cells[r]);
+      ctx.save();
+      ctx.globalAlpha *= v.contested[r] ? 0.7 : 1;
+      solid(ctx, innerX + 2, ry(r) - ROW_H / 2 + 3, CELL_W - 4, ROW_H - 6, color, { blur: 6 });
+      ctx.restore();
     }
+
     const c = [0, 0];
-    for (const color of state.cells) c[color]++;
+    for (const side of v.cells) c[side]++;
 
     // The leader box sits atop the column in the color that holds more
-    // cells.  It stays black until someone first takes the lead, and after
+    // cells.  It stays dark until someone first takes the lead, and after
     // that flickers like a contested cell whenever the count is tied.
     const tied = c[0] === c[1];
     const lead = c[0] > c[1] ? 0 : 1;
     const boxH = 40, boxTop = TOP - boxH - 6;
-    ctx.fillStyle = !view.hasLed ? '#000' : COLORS[tied ? flicker : lead];
-    ctx.globalAlpha = view.hasLed && tied ? 0.7 : 1;
-    ctx.fillRect(INNER_X + 2, boxTop, CELL_W - 4, boxH);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = TEXT;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(INNER_X - 1, boxTop - 3, CELL_W + 2, boxH + 6);
+    if (v.hasLed) {
+      ctx.save();
+      ctx.globalAlpha *= tied ? 0.7 : 1;
+      solid(ctx, innerX + 2, boxTop, CELL_W - 4, boxH, sideColor(tied ? flicker : lead));
+      ctx.restore();
+    }
+    box(ctx, innerX - 1, boxTop - 3, CELL_W + 2, boxH + 6, MUTE, { blur: 0 });
 
-    const y = TOP + view.rows * ROW_H + 26;
-    text(`${c[0]}`, CX - 20, y, { color: COLORS[0], size: 22, weight: 700 });
-    text(`${c[1]}`, CX + 20, y, { color: COLORS[1], size: 22, weight: 700 });
-  }
-
-  function drawHud(view) {
-    const { state, rules } = view;
-    if (state.phase === 'choose') {
-      const secs = Math.ceil((rules.chooseTicks - state.elapsed) / rules.tickHz);
-      const prompt = state.chooser === view.me
-        ? 'Choose a side  ←/→    Space to start'
+    const y = TOP + v.rows * ROW_H + 26;
+    if (v.phase === 'choose') {
+      const prompt = v.chooser === f.me
+        ? 'Choose a side  ←/→     Space to start'
         : 'Your opponent is choosing a side';
-      text(`${prompt}  (${secs})`, CX, 22, { size: 15 });
-    } else if (state.phase === 'play') {
-      const frac = Math.max(0, 1 - state.elapsed / rules.roundTicks);
-      ctx.fillStyle = DIM;
-      ctx.fillRect(CX - 200, 16, 400, 10);
-      ctx.fillStyle = TEXT;
-      ctx.fillRect(CX - 200, 16, 400 * frac, 10);
+      text(ctx, prompt, cx, y, { size: 15, color: ACCENT, spacing: 1 });
+    } else {
+      text(ctx, `${c[0]}`, cx - 20, y, { color: sideColor(0), size: 22, weight: 700 });
+      text(ctx, `${c[1]}`, cx + 20, y, { color: sideColor(1), size: 22, weight: 700 });
     }
   }
 
-  function drawResult(view) {
-    const { winnerPlayer, winnerSide, counts } = view.state.result;
-    ctx.fillStyle = 'rgba(4, 20, 14, 0.85)';
-    ctx.fillRect(0, H / 2 - 70, W, 140);
-    const tie = winnerPlayer < 0;
-    const headline = tie ? 'Deadlock — rewiring'
-                   : winnerPlayer === view.me ? 'Takeover complete'
-                   : 'Transfer failed';
-    text(headline, CX, H / 2 - 18, { size: 36, weight: 700, color: tie ? TEXT : COLORS[winnerSide] });
-    text(`${counts[0]} : ${counts[1]}` + (tie ? '' : '    Space to play again'),
-         CX, H / 2 + 26, { size: 16 });
-  }
-
-  function drawTitle(status, notice) {
-    text('Circuit duel', CX, H / 2 - 60, { size: 48, weight: 700, color: COLORS[0] });
-    text('Fire pulses down your wiring to claim the center column.', CX, H / 2, { size: 16 });
-    text('More cells in your color when time runs out wins.', CX, H / 2 + 26, { size: 16 });
-    text(status, CX, H / 2 + 80, { size: 20, weight: 700, color: COLORS[1] });
-    if (notice) text(notice, CX, H / 2 + 116, { size: 16, color: COLORS[0] });
-  }
-
-  return function render(view) {
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, W, H);
-    if (!view.state || !view.layouts) return drawTitle(view.status, view.notice);
-
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    drawSide(view, 0);
-    drawSide(view, 1);
-    drawCenter(view);
-    drawHud(view);
-    if (view.state.phase === 'done') drawResult(view);
-  };
+  drawSide(0);
+  drawSide(1);
+  drawCenter();
 }
