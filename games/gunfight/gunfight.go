@@ -108,6 +108,7 @@ type Game struct {
 	Down    [2]bool // who has been hit
 	fired   [2]int  // shots fired by each player so far
 	result  game.Result
+	events  []game.Event // what happened in the last Step
 }
 
 func New(seed uint64) *Game {
@@ -213,16 +214,20 @@ func Muzzle(m Gunman, p int) Bullet {
 	}
 }
 
-// move advances b one substep, glancing off the top and bottom walls.
-func (b *Bullet) move() {
+// move advances b one substep, glancing off the top and bottom walls, and
+// says whether it glanced.
+func (b *Bullet) move() (glanced bool) {
 	b.X += b.VX / Substeps
 	b.Y += b.VY / Substeps
 	if b.Y < BulletR {
 		b.Y, b.VY = 2*BulletR-b.Y, -b.VY
+		glanced = true
 	}
 	if b.Y > H-BulletR {
 		b.Y, b.VY = 2*(H-BulletR)-b.Y, -b.VY
+		glanced = true
 	}
+	return glanced
 }
 
 func (b *Bullet) gone() bool { return b.X < -BulletR || b.X > W+BulletR }
@@ -233,6 +238,7 @@ func (b *Bullet) Hits(m Gunman) bool {
 }
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -292,6 +298,7 @@ func (g *Game) act(p int, in game.Input) {
 		}
 		g.Bullets[p] = &b
 		g.fired[p]++
+		g.event(game.Fire, p, b.X, b.Y)
 		if m.Shots--; m.Shots == 0 {
 			m.Reload = Reload
 		}
@@ -312,14 +319,18 @@ func (g *Game) fly() {
 			if b == nil {
 				continue
 			}
-			b.move()
+			if b.move() {
+				g.event(game.Bounce, p, b.X, b.Y)
+			}
 			if r, c, ok := g.Cover.Block(b.X, b.Y); ok {
 				chips = append(chips, [2]int{r, c})
+				g.event(game.Hit, -1, Third+(float64(c)+0.5)*Cell, (float64(r)+0.5)*Cell)
 				g.Bullets[p] = nil
 				continue
 			}
 			if b.Hits(g.Men[1-p]) {
 				g.Down[1-p] = true
+				g.event(game.Destroyed, 1-p, g.Men[1-p].X, g.Men[1-p].Y)
 				g.Bullets[p] = nil
 				continue
 			}
@@ -361,7 +372,38 @@ func (g *Game) crumble() {
 	g.Cover.remove(mirror(pick[0], pick[1]))
 }
 
+// event notes that something happened to or by player p at (x, y).  A
+// bullet chipping the cover is a hit on nobody.
+func (g *Game) event(kind string, p int, x, y float64) {
+	g.events = append(g.events, game.Event{Kind: kind, Player: p, X: x, Y: y})
+}
+
+func (g *Game) Events() []game.Event { return g.events }
+
 func (g *Game) Result() game.Result { return g.result }
+
+// setup is what the renderer draws by, all round.  The cover isn't here,
+// though it's laid out once: it's chipped and crumbles, so goes in the
+// view.
+type setup struct {
+	W        float64 `json:"w"`
+	H        float64 `json:"h"`
+	Third    float64 `json:"third"`
+	Cell     float64 `json:"cell"`
+	BodyW    float64 `json:"bodyW"`
+	Barrel   float64 `json:"barrel"`
+	Slant    float64 `json:"slant"` // radians off level of an upward or downward aim
+	Magazine int     `json:"magazine"`
+	Reload   int     `json:"reload"` // ticks
+}
+
+func (g *Game) Setup() any {
+	return setup{
+		W: W, H: H, Third: Third, Cell: Cell,
+		BodyW: BodyW, Barrel: Barrel, Slant: Slant,
+		Magazine: Magazine, Reload: Reload,
+	}
+}
 
 type view struct {
 	Men     [2]Gunman  `json:"men"`

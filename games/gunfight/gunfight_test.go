@@ -1,8 +1,10 @@
 package gunfight
 
 import (
+	"fmt"
 	"math"
 	"math/bits"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -11,6 +13,30 @@ import (
 
 func at(x, y float64, aim int) Gunman { return Gunman{X: x, Y: y, Aim: aim, Shots: Magazine} }
 
+// stage is a new round with the gunfighters standing at men and only the
+// given blocks of cover up.
+func stage(men [2]Gunman, blocks [][2]int) *Game {
+	g := New(1)
+	g.Men = men
+	g.Cover = Cover{}
+	for _, b := range blocks {
+		g.Cover[b[0]] |= 1 << b[1]
+	}
+	return g
+}
+
+// triggers is the input that has the players marked in fire pull the
+// trigger.
+func triggers(fire [2]bool) [2]game.Input {
+	var in [2]game.Input
+	for p := range in {
+		if fire[p] {
+			in[p].Pressed = game.A
+		}
+	}
+	return in
+}
+
 // duel stands the gunfighters at men with only the given blocks of cover
 // up, has the players marked in fire pull the trigger on the first tick,
 // and runs until someone is hit or the shots are spent.  The result
@@ -18,18 +44,8 @@ func at(x, y float64, aim int) Gunman { return Gunman{X: x, Y: y, Aim: aim, Shot
 func duel(t *testing.T, name string, men [2]Gunman, blocks [][2]int, fire [2]bool, want game.Result, wantBlocks int) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
-		g := New(1)
-		g.Men = men
-		g.Cover = Cover{}
-		for _, b := range blocks {
-			g.Cover[b[0]] |= 1 << b[1]
-		}
-		var in [2]game.Input
-		for p := range in {
-			if fire[p] {
-				in[p].Pressed = game.A
-			}
-		}
+		g := stage(men, blocks)
+		in := triggers(fire)
 		for range 200 {
 			g.Step(in)
 			in = [2]game.Input{}
@@ -64,6 +80,43 @@ func TestDuel(t *testing.T) {
 	duel(t, "glancing shot goes around cover", [2]Gunman{at(200, 100, AimUp), at(760, 229, AimLevel)}, wall, left, game.Win(0), 1)
 	duel(t, "from the right, downward", [2]Gunman{at(200, 351, AimLevel), at(760, 480, AimDown)}, nil, [2]bool{false, true}, game.Win(1), 0)
 	duel(t, "both hit at once", [2]Gunman{at(200, 290, AimLevel), at(760, 290, AimLevel)}, nil, both, game.Tie, 0)
+}
+
+// eventsOfDuel stages a duel as duel does and checks the events reported
+// until someone is hit or the shots are spent, each written as
+// kind:player.
+func eventsOfDuel(t *testing.T, name string, men [2]Gunman, blocks [][2]int, fire [2]bool, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := stage(men, blocks)
+		in := triggers(fire)
+		var got []string
+		for range 200 {
+			g.Step(in)
+			in = [2]game.Input{}
+			for _, ev := range g.Events() {
+				got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+			}
+			if g.Result().Done {
+				break
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	left := [2]bool{true, false}
+	facing := [2]Gunman{at(200, 290, AimLevel), at(760, 290, AimLevel)}
+	glancing := [2]Gunman{at(200, 100, AimUp), at(760, 229, AimLevel)}
+	wall := [][2]int{{14, 0}}
+	eventsOfDuel(t, "shot down", facing, nil, left, []string{"fire:0", "destroyed:1"})
+	eventsOfDuel(t, "shot misses", [2]Gunman{at(200, 100, AimLevel), at(760, 400, AimLevel)}, nil, left, []string{"fire:0"})
+	eventsOfDuel(t, "cover chipped", facing, wall, left, []string{"fire:0", "hit:-1"})
+	eventsOfDuel(t, "glanced, then shot down", glancing, wall, left, []string{"fire:0", "bounce:0", "destroyed:1"})
+	eventsOfDuel(t, "both shot down", facing, nil, [2]bool{true, true}, []string{"fire:0", "fire:1", "destroyed:1", "destroyed:0"})
 }
 
 // magazine has player 0 tap fire every few ticks, into a thick wall of
