@@ -16,6 +16,7 @@ import (
 	"cybermat/games/memory"
 	"cybermat/games/pipes"
 	"cybermat/games/pong"
+	"cybermat/games/simon"
 	"cybermat/games/spacewar"
 	"cybermat/games/stack"
 	"cybermat/games/transfer"
@@ -38,6 +39,7 @@ var All = []game.Info{
 	flood.Info,
 	inertia.Info,
 	memory.Info,
+	simon.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
