@@ -13,6 +13,7 @@
 // short to notice.
 
 import * as sound from './sound.js';
+import { drawWall } from './wall.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
   backdrop, scanlines, text, box, solid, stroke, explosion,
@@ -86,7 +87,7 @@ const handlers = {
 
     const only = $('only');
     const chosen = only.value;
-    only.replaceChildren(new Option('Random, best of five', ''));
+    only.replaceChildren(new Option('Random machines', ''));
     for (const g of playable(m)) only.add(new Option(`Only ${g.name}`, g.key));
     only.value = chosen;
     for (const id of ['skill', 'only']) $(id).disabled = !m.host;
@@ -318,12 +319,11 @@ function drawBursts(recent) {
   }
 }
 
+// pips shows how many machines a player has claimed.
 function pips(x, player, dir) {
-  const need = view.hello?.winsNeeded ?? 3;
-  for (let i = 0; i < need; i++) {
+  for (let i = 0; i < view.state.wins[player]; i++) {
     const px = x + dir * i * 18 - (dir < 0 ? 12 : 0);
-    if (i < view.state.wins[player]) solid(ctx, px, 36, 12, 12, PLAYER[player], { blur: 6 });
-    else box(ctx, px, 36, 12, 12, DIM, { blur: 0 });
+    solid(ctx, px, 36, 12, 12, PLAYER[player], { blur: 6 });
   }
 }
 
@@ -338,11 +338,20 @@ function drawHud(st) {
   pips(24, 0, 1);
   pips(W - 24, 1, -1);
 
-  const info = gameInfo(st.game);
-  const title = info ? `ROUND ${st.round}  ·  ${info.name.toUpperCase()}` : TITLE.toUpperCase();
-  text(ctx, title, W / 2, 20, { size: 15, color: INK, spacing: 3 });
+  let title = TITLE.toUpperCase(), color = INK;
+  if (st.phase === 'pick') {
+    // While a machine is being picked, the title names who picks and the
+    // game under their cursor.
+    const who = seats().names[st.picker];
+    const info = gameInfo(st.wall[st.cursor].key);
+    title = `${who === 'YOU' ? 'YOU PICK' : `${who} PICKS`}  ·  ${info?.name.toUpperCase() ?? '?'}`;
+    color = PLAYER[st.picker];
+  } else if (st.phase !== 'over' && gameInfo(st.game)) {
+    title = `ROUND ${st.round}  ·  ${gameInfo(st.game).name.toUpperCase()}`;
+  }
+  text(ctx, title, W / 2, 20, { size: 15, color, spacing: 3 });
 
-  if (st.phase === 'play') {
+  if (st.phase === 'play' || st.phase === 'pick') {
     // A game may supply its own clock, [elapsed, total], for a timer that
     // isn't simply the round's limit.
     const [done, total] = st.view?.clock ?? [st.tick, st.limit];
@@ -354,8 +363,10 @@ function drawHud(st) {
   }
 }
 
-function card(lines, { tall = 180 } = {}) {
-  const y0 = HUD + AREA.h / 2 - tall / 2;
+// card is a band across the board, centred on y, with lines of text on
+// it, each [text, offset from the band's middle, text options].
+function card(lines, { tall = 180, y = HUD + AREA.h / 2 } = {}) {
+  const y0 = y - tall / 2;
   ctx.fillStyle = 'rgba(8, 7, 16, 0.86)';
   ctx.fillRect(0, y0, W, tall);
   stroke(ctx, [[0, y0], [W, y0]], DIM, { width: 1, blur: 0 });
@@ -384,24 +395,33 @@ function nameWins(p) {
 function drawResult(st) {
   const w = st.winner;
   card([
-    [w < 0 ? 'DRAW' : `${nameWins(w)} THE ROUND`, -12,
+    [w < 0 ? 'DRAW' : `${nameWins(w)} THE MACHINE`, -12,
      { size: 34, weight: 700, color: w < 0 ? INK : PLAYER[w], blur: 8, spacing: 3 }],
-    [w < 0 ? 'No point — on to the next' : `${st.wins[0]} – ${st.wins[1]}`, 32, { size: 16, color: MUTE }],
+    [w < 0 ? 'The machine stays open, and the same player picks again' : `${st.wins[0]} – ${st.wins[1]} machines`,
+     32, { size: 16, color: MUTE }],
   ], { tall: 140 });
 }
 
+// drawOver puts the series' result in the margins either side of the
+// wall, so that nothing covers the wall or its winning line.
 function drawOver(st) {
-  const w = st.winner;
-  card([
-    [`${nameWins(w)} THE SERIES`, -22, { size: 40, weight: 700, color: PLAYER[w], blur: 10, spacing: 4 }],
-    [`${st.wins[0]} – ${st.wins[1]}     Space for a rematch`, 30, { size: 16, color: MUTE }],
-  ]);
+  const w = st.winner, cy = HUD + AREA.h / 2;
+  const name = seats().names[w];
+  const how = st.line ? ['THREE', 'IN A ROW'] : [`${Math.max(...st.wins)} MACHINES`, `TO ${Math.min(...st.wins)}`];
+  const big = { size: 30, weight: 700, color: PLAYER[w], blur: 10, spacing: 3 };
+  text(ctx, name === 'YOU' ? 'YOU' : name, 112, cy - 40, big);
+  text(ctx, name === 'YOU' ? 'WIN' : 'WINS', 112, cy, big);
+  text(ctx, 'THE WALL', 112, cy + 40, big);
+  text(ctx, how[0], W - 112, cy - 30, { size: 20, weight: 700, color: INK, spacing: 3 });
+  text(ctx, how[1], W - 112, cy, { size: 20, weight: 700, color: INK, spacing: 3 });
+  text(ctx, 'Space for a rematch', W - 112, cy + 44, { size: 14, color: MUTE });
 }
 
 function drawTitle() {
   const cy = HUD + AREA.h / 2;
   text(ctx, TITLE.toUpperCase(), W / 2, cy - 110, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
-  text(ctx, 'Best of five.  A different game every round.', W / 2, cy - 50, { size: 17, color: MUTE });
+  text(ctx, 'Nine machines.  Win a game to claim its machine.  Three in a row takes the wall.',
+    W / 2, cy - 50, { size: 17, color: MUTE });
   const games = view.hello ? playable(view.hello) : [];
   games.forEach((g, i) => {
     const col = i % 3, row = Math.floor(i / 3);
@@ -426,7 +446,11 @@ function frame() {
     // out before the result card covers it.
     const after = view.endedAt === null ? null : performance.now() - view.endedAt;
     const settling = after !== null && after < AFTERMATH;
-    drawGame(st, !live && !settling, after);
+    if (st.wall && (st.phase === 'pick' || st.phase === 'over')) {
+      drawWall(ctx, st, renderers, performance.now());
+    } else {
+      drawGame(st, !live && !settling, after);
+    }
     drawHud(st);
     if (st.phase === 'intro') drawIntro(st);
     if (st.phase === 'result' && !settling) drawResult(st);

@@ -43,37 +43,15 @@ func testSeries(list []game.Info) *series {
 	return newSeries(list, rand.New(rand.NewPCG(1, 2)), true)
 }
 
-// afterSeries starts a series over the given games and runs it until it's
-// over (or a generous number of ticks pass), then checks the rounds
-// played and the final score.
-func afterSeries(t *testing.T, name string, list []game.Info, wantRounds int, wantWins [2]int) {
-	t.Helper()
-	t.Run(name, func(t *testing.T) {
-		s := testSeries(list)
-		s.start(host, game.Normal, "")
-		for i := 0; i < 100000 && s.phase != Over; i++ {
-			s.step()
-		}
-		if s.phase != Over || s.round != wantRounds || s.wins != wantWins {
-			t.Errorf("phase %s after %d rounds, wins %v; want over after %d, %v",
-				s.phase, s.round, s.wins, wantRounds, wantWins)
-		}
-	})
-}
-
-func TestSeriesRuns(t *testing.T) {
-	afterSeries(t, "a sweep", []game.Info{stub("a", 10, 0, 100)}, 3, [2]int{3, 0})
-	afterSeries(t, "ties score for no one", []game.Info{stub("a", 10, -1, 100), stub("b", 10, 1, 100)}, 5, [2]int{0, 3})
-	afterSeries(t, "the limit ends a round as a tie", []game.Info{stub("a", 0, 0, 50), stub("b", 10, 0, 100)}, 5, [2]int{3, 0})
-}
-
 // checkPhases runs a series of one stub game, which ends after `ticks`,
-// and checks the phase after each of the given numbers of steps.
+// with a person picking who lets the clock run out, and checks the phase
+// after each of the given numbers of steps.
 func checkPhases(t *testing.T, name string, ticks int, steps []int, want []Phase) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", ticks, 0, 1000)})
 		s.start(host, game.Normal, "")
+		s.picker = 0
 		done := 0
 		for i, n := range steps {
 			for ; done < n; done++ {
@@ -87,9 +65,10 @@ func checkPhases(t *testing.T, name string, ticks int, steps []int, want []Phase
 }
 
 func TestPhases(t *testing.T) {
-	checkPhases(t, "intro, play, result, next intro", 30,
-		[]int{0, introTicks - 1, introTicks, introTicks + 29, introTicks + 30, introTicks + 30 + resultTicks},
-		[]Phase{Intro, Intro, Play, Play, Result, Intro})
+	pick := pickTicks
+	checkPhases(t, "pick, intro, play, result, next pick", 30,
+		[]int{0, pick - 1, pick, pick + introTicks, pick + introTicks + 30, pick + introTicks + 30 + resultTicks},
+		[]Phase{Pick, Pick, Intro, Play, Result, Pick})
 }
 
 // afterStarts sends a series in the lobby a start from each of the given
@@ -109,10 +88,10 @@ func afterStarts(t *testing.T, name string, from []int, only string, wantOnly st
 }
 
 func TestStart(t *testing.T) {
-	afterStarts(t, "host picks the game", []int{host}, "pong", "pong", Intro)
-	afterStarts(t, "guest can start, but not pick", []int{1}, "pong", "", Intro)
-	afterStarts(t, "unknown game means all", []int{host}, "nope", "", Intro)
-	afterStarts(t, "a running series ignores starts", []int{host, host}, "pong", "pong", Intro)
+	afterStarts(t, "host picks the game", []int{host}, "pong", "pong", Pick)
+	afterStarts(t, "guest can start, but not pick", []int{1}, "pong", "", Pick)
+	afterStarts(t, "unknown game means all", []int{host}, "nope", "", Pick)
+	afterStarts(t, "a running series ignores starts", []int{host, host}, "pong", "pong", Pick)
 }
 
 // checkPressed sends button states in turn, with no tick between, and
@@ -135,16 +114,16 @@ func TestPressed(t *testing.T) {
 	checkPressed(t, "release only", []game.Buttons{0}, 0)
 }
 
-// TestPick plays three cycles through the games and checks that each
+// TestDraw plays three cycles through the games and checks that each
 // cycle has every game once and that no game ever follows itself.
-func TestPick(t *testing.T) {
+func TestDraw(t *testing.T) {
 	s := testSeries(games.All)
 	n := len(games.All)
 	prev := ""
 	for cycle := 0; cycle < 3; cycle++ {
 		seen := map[string]bool{}
 		for i := 0; i < n; i++ {
-			info := s.pick()
+			info := s.draw()
 			if info.Key == prev && n > 1 {
 				t.Fatalf("cycle %d: %s followed itself", cycle, info.Key)
 			}
@@ -176,6 +155,7 @@ func checkCarried(t *testing.T, name string, steps int, wantSetup bool, wantEven
 		info.New = func(uint64, game.Options) game.Game { return &eventful{} }
 		s := testSeries([]game.Info{info})
 		s.start(host, game.Normal, "")
+		s.choose(0)
 		for range steps {
 			s.step()
 		}
@@ -287,9 +267,9 @@ func TestLobby(t *testing.T) {
 	checkLobby(t, "nothing to end", false, false, Lobby)
 }
 
-// checkDrawn runs a series of the games keyed in play, with demos keyed
-// in demo, for a demo if demo is set or else a series, through `rounds`
-// rounds, and checks the set of games it drew.
+// checkDrawn makes a series of the games keyed in play, with demos keyed
+// in demo, and checks the set of games it draws: for a demo, if isDemo,
+// those its first `rounds` rounds play, and otherwise those on its wall.
 func checkDrawn(t *testing.T, name string, play, demo []string, isDemo bool, rounds int, want []string) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
@@ -304,10 +284,13 @@ func checkDrawn(t *testing.T, name string, play, demo []string, isDemo bool, rou
 		s.demos = list(demo)
 		if isDemo {
 			s.attract()
-		} else {
-			s.start(host, game.Normal, "")
 		}
 		seen := map[string]bool{}
+		if !isDemo && s.start(host, game.Normal, "") {
+			for _, m := range s.wall {
+				seen[m.Key] = true
+			}
+		}
 		for s.info != nil && s.round <= rounds && s.phase != Over {
 			seen[s.info.Key] = true
 			s.step()
@@ -324,4 +307,142 @@ func TestDrawn(t *testing.T) {
 	checkDrawn(t, "a series keeps to the play list", ab, abc, false, 4, ab)
 	checkDrawn(t, "a demo draws from the demo list", ab, abc, true, 6, abc)
 	checkDrawn(t, "a demo with no games", ab, nil, true, 0, []string{})
+}
+
+// afterWall starts a series over the given games and runs it until it's
+// over (or a generous number of ticks pass), with no one pressing
+// anything, so that a person's picks are made for them when time runs
+// out.  It checks the winner, and that it won by a line, if wantLine, or
+// else by filling the wall.
+func afterWall(t *testing.T, name string, list []game.Info, wantWinner int, wantLine bool) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries(list)
+		s.start(host, game.Normal, "")
+		for i := 0; i < 1000000 && s.phase != Over; i++ {
+			s.step()
+		}
+		if s.phase != Over || s.winner != wantWinner || (s.line != nil) != wantLine {
+			t.Fatalf("phase %s, winner %d, line %v; want over, %d, line %v", s.phase, s.winner, s.line, wantWinner, wantLine)
+		}
+		for _, i := range s.line {
+			if s.wall[i].Owner != s.winner {
+				t.Errorf("line %v isn't all the winner's: %v", s.line, s.wall)
+			}
+		}
+	})
+}
+
+func TestWallRuns(t *testing.T) {
+	afterWall(t, "a sweep", []game.Info{stub("a", 10, 0, 100)}, 0, true)
+	afterWall(t, "ties claim nothing", []game.Info{alternate(stub("a", 10, -1, 100), stub("a", 10, 1, 100))}, 1, true)
+	afterWall(t, "the limit ends a round as a tie", []game.Info{alternate(stub("a", 0, 0, 50), stub("a", 10, 0, 100))}, 0, true)
+}
+
+// owners makes a wall from a string of nine owners: 0 or 1, or . for an
+// open machine.
+func owners(s string) [machines]machine {
+	var w [machines]machine
+	for i, c := range s {
+		w[i] = machine{Key: "a", Owner: map[rune]int{'0': 0, '1': 1, '.': -1}[c]}
+	}
+	return w
+}
+
+// checkAfterRound sets a series in the result phase of a round on wall
+// (as owners gives it, the round's machine already claimed), won by
+// winner, with picker having picked, and checks where it goes next: the
+// phase, the winner if it's over, or else who picks.
+func checkAfterRound(t *testing.T, name, wall string, winner, picker int, wantPhase Phase, wantWho int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
+		s.start(host, game.Normal, "")
+		s.wall, s.winner, s.picker = owners(wall), winner, picker
+		for _, m := range s.wall {
+			if m.Owner >= 0 {
+				s.wins[m.Owner]++
+			}
+		}
+		s.afterRound()
+		who := s.picker
+		if s.phase == Over {
+			who = s.winner
+		}
+		if s.phase != wantPhase || who != wantWho {
+			t.Errorf("phase %s, who %d; want %s, %d", s.phase, who, wantPhase, wantWho)
+		}
+	})
+}
+
+func TestAfterRound(t *testing.T) {
+	checkAfterRound(t, "the loser picks", "0........", 0, 1, Pick, 1)
+	checkAfterRound(t, "after a tie, the same picker", "0........", -1, 0, Pick, 0)
+	checkAfterRound(t, "a row wins", "00011....", 0, 1, Over, 0)
+	checkAfterRound(t, "a column wins", "1.01.01..", 1, 0, Over, 1)
+	checkAfterRound(t, "a diagonal wins", "1.0.10..1", 1, 0, Over, 1)
+	checkAfterRound(t, "a full wall goes to the most", "011100001", 1, 0, Over, 0)
+}
+
+// checkPicking sets a person picking on wall (as owners gives it), from
+// the centre, presses each of the given buttons on its own tick, and
+// checks where the cursor ends and which machine was chosen (-1 for none).
+func checkPicking(t *testing.T, name, wall string, presses []game.Buttons, wantCursor, wantChosen int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
+		s.start(host, game.Normal, "")
+		s.wall, s.picker, s.cursor = owners(wall), 0, 4
+		for _, b := range presses {
+			s.buttons(0, b)
+			s.step()
+			s.buttons(0, 0)
+		}
+		if s.cursor != wantCursor || s.chosen != wantChosen {
+			t.Errorf("cursor %d, chosen %d; want %d, %d", s.cursor, s.chosen, wantCursor, wantChosen)
+		}
+	})
+}
+
+func TestPicking(t *testing.T) {
+	U, D, L, R, A := game.Up, game.Down, game.Left, game.Right, game.A
+	checkPicking(t, "move and pick", ".........", []game.Buttons{U, L, A}, 0, 0)
+	checkPicking(t, "moves wrap", ".........", []game.Buttons{R, R, D, D}, 0, -1)
+	checkPicking(t, "a claimed machine can't be picked", "....0....", []game.Buttons{A}, 4, -1)
+}
+
+// checkCPUPick sets the CPU, at Normal, picking on wall (as owners gives
+// it), and checks the machine it picks.
+func checkCPUPick(t *testing.T, name, wall string, want int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
+		s.start(host, game.Normal, "")
+		s.wall = owners(wall)
+		if got := s.cpuPick(); got != want {
+			t.Errorf("picked %d, want %d", got, want)
+		}
+	})
+}
+
+func TestCPUPick(t *testing.T) {
+	checkCPUPick(t, "the centre first", ".........", 4)
+	checkCPUPick(t, "a machine for its line", "11.0.0...", 2)
+	checkCPUPick(t, "not one for its rival's", "00.......", 4)
+	checkCPUPick(t, "its rival's if nothing else", "0.0110101", 1)
+}
+
+// alternate is a game that plays as first and second by turns, so that a
+// machine that ties doesn't tie for ever.
+func alternate(first, second game.Info) game.Info {
+	n := 0
+	info := first
+	info.New = func(seed uint64, o game.Options) game.Game {
+		n++
+		if n%2 == 1 {
+			return first.New(seed, o)
+		}
+		return second.New(seed, o)
+	}
+	return info
 }

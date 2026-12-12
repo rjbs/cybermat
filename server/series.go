@@ -12,6 +12,7 @@ type Phase string
 
 const (
 	Lobby  Phase = "lobby"  // no series yet; waiting for a start
+	Pick   Phase = "pick"   // a player is choosing the next machine
 	Intro  Phase = "intro"  // a round's game is shown, not yet running
 	Play   Phase = "play"   // the round is running
 	Result Phase = "result" // the round is over and its winner shown
@@ -19,19 +20,43 @@ const (
 )
 
 const (
-	host        = 0 // the player whose settings are used
-	winsNeeded  = 3
+	host        = 0                // the player whose settings are used
+	machines    = 9                // the wall is 3×3
+	pickTicks   = game.TickHz * 12 // how long a pick may take before it's made for you
 	introTicks  = game.TickHz * 5 / 2
 	resultTicks = game.TickHz * 4  // the first 1.6 s show the game ending, before the card
 	demoTicks   = game.TickHz * 20 // the longest a demo round may run
 )
 
-// series runs best-of-five series between two players: which game each
-// round plays, its intro, play and result, and the score.  It knows
-// nothing of connections; a match feeds it buttons and ticks, and sends
-// out what it reports.
+// lines are the wall's rows, columns and diagonals, by machine index,
+// counting across from the top left.
+var lines = [8][3]int{
+	{0, 1, 2}, {3, 4, 5}, {6, 7, 8},
+	{0, 3, 6}, {1, 4, 7}, {2, 5, 8},
+	{0, 4, 8}, {2, 4, 6},
+}
+
+// machine is one machine of the wall: the game it runs, and who has
+// claimed it, if anyone (-1).
+type machine struct {
+	Key   string `json:"key"`
+	Owner int    `json:"owner"`
+}
+
+// series runs a match of the machine wall between two players.  The wall
+// is nine machines, each running a game.  A player picks an open machine,
+// both play its game, and the winner claims the machine; the loser picks
+// next, and after a tie the same player picks again.  Three claimed in a
+// line wins the series, or, if the wall fills without one, the most
+// machines.
+//
+// It also runs attract-mode demos, which skip the wall: round after round
+// of random games, CPU against CPU.
+//
+// It knows nothing of connections; a match feeds it buttons and ticks,
+// and sends out what it reports.
 type series struct {
-	games []game.Info // what rounds are drawn from
+	games []game.Info // what machines are filled from
 	demos []game.Info // what demo rounds are drawn from
 	rng   *rand.Rand
 	vsCPU bool // whether player 1 is the CPU
@@ -40,14 +65,20 @@ type series struct {
 	demo bool
 
 	skill int
-	only  string // the one game every round plays, if set
+	only  string // the one game every machine runs, if set
 
 	phase  Phase
 	tick   int // ticks since the phase began
 	round  int
-	wins   [2]int
-	winner int         // the last round's winner, -1 for a tie
-	bag    []game.Info // games still to come before any repeats
+	wins   [2]int // machines claimed
+	winner int    // the last round's winner, -1 for a tie; the series winner once over
+	bag    []game.Info
+
+	wall   [machines]machine
+	picker int // who picks the next machine
+	cursor int // the machine the picker is pointing at
+	chosen int // the machine being played, or -1
+	line   []int
 
 	info *game.Info
 	g    game.Game
@@ -59,7 +90,7 @@ type series struct {
 }
 
 func newSeries(games []game.Info, rng *rand.Rand, vsCPU bool) *series {
-	return &series{games: games, demos: games, rng: rng, vsCPU: vsCPU, skill: game.Normal, phase: Lobby}
+	return &series{games: games, demos: games, rng: rng, vsCPU: vsCPU, skill: game.Normal, phase: Lobby, chosen: -1}
 }
 
 // buttons records what player p is holding now.  Anything newly down
@@ -70,7 +101,8 @@ func (s *series) buttons(p int, held game.Buttons) {
 }
 
 // start begins a series, if none is running, and says whether it did.
-// Only the host's settings count; either player may start.
+// Only the host's settings count; either player may start.  The wall is
+// filled, and who picks first is drawn at random.
 func (s *series) start(p, skill int, only string) bool {
 	if s.phase != Lobby && s.phase != Over {
 		return false
@@ -82,9 +114,19 @@ func (s *series) start(p, skill int, only string) bool {
 			s.only = only
 		}
 	}
-	s.wins, s.round, s.bag = [2]int{}, 0, nil
-	s.nextRound()
+	s.reset()
+	for i := range s.wall {
+		s.wall[i] = machine{Key: s.draw().Key, Owner: -1}
+	}
+	s.picker = s.rng.IntN(2)
+	s.cursor = machines / 2
+	s.setPhase(Pick)
 	return true
+}
+
+func (s *series) reset() {
+	s.wins, s.round, s.bag, s.line, s.chosen = [2]int{}, 0, nil, nil, -1
+	s.wall = [machines]machine{}
 }
 
 // attract begins an attract-mode demo, if the series is waiting for a start
@@ -95,8 +137,8 @@ func (s *series) attract() bool {
 		return false
 	}
 	s.demo = true
-	s.wins, s.round, s.bag = [2]int{}, 0, nil
-	s.nextRound()
+	s.reset()
+	s.nextRound(s.draw())
 	return true
 }
 
@@ -107,7 +149,8 @@ func (s *series) lobby() bool {
 		return false
 	}
 	s.demo = false
-	s.wins, s.round, s.info = [2]int{}, 0, nil
+	s.reset()
+	s.info = nil
 	s.setPhase(Lobby)
 	return true
 }
@@ -130,7 +173,7 @@ func (s *series) byKey(key string) (game.Info, bool) {
 	return game.Info{}, false
 }
 
-// pool is what rounds are drawn from now: the demo games, in a demo.
+// pool is what games are drawn from now: the demo games, in a demo.
 func (s *series) pool() []game.Info {
 	if s.demo {
 		return s.demos
@@ -138,9 +181,10 @@ func (s *series) pool() []game.Info {
 	return s.games
 }
 
-// pick chooses the next round's game.  Each game comes up once, in random
-// order, before any comes up again, and no game follows itself.
-func (s *series) pick() game.Info {
+// draw chooses a game, for a machine or a demo round.  Each game comes up
+// once, in random order, before any comes up again, and no game follows
+// itself.
+func (s *series) draw() game.Info {
 	if info, ok := s.byKey(s.only); ok && !s.demo {
 		return info
 	}
@@ -166,8 +210,7 @@ func (s *series) behind() int {
 	return -1
 }
 
-func (s *series) nextRound() {
-	info := s.pick()
+func (s *series) nextRound(info game.Info) {
 	seed := s.rng.Uint64()
 	s.info = &info
 	s.g = info.New(seed, game.Options{Behind: s.behind()})
@@ -186,12 +229,14 @@ func (s *series) nextRound() {
 
 func (s *series) setPhase(p Phase) { s.phase, s.tick = p, 0 }
 
-// step advances the series one tick: the intro and result run out on
-// their timers, and a round in play steps its game, ending at its result
-// or its limit.
+// step advances the series one tick: the picker picks, the intro and
+// result run out on their timers, and a round in play steps its game,
+// ending at its result or its limit.
 func (s *series) step() {
 	s.tick++
 	switch s.phase {
+	case Pick:
+		s.picking()
 	case Intro:
 		if s.tick >= introTicks {
 			s.pressed = [2]game.Buttons{}
@@ -201,13 +246,136 @@ func (s *series) step() {
 		s.play()
 	case Result:
 		if s.tick >= resultTicks {
-			if w := s.winner; !s.demo && w >= 0 && s.wins[w] >= winsNeeded {
-				s.setPhase(Over)
-			} else {
-				s.nextRound()
+			s.afterRound()
+		}
+	}
+}
+
+// picking moves the picker's cursor around the wall and, on A, picks the
+// machine under it, if it's open.  The CPU picks for itself, after a
+// moment to look.  If time runs out, the machine under the cursor is
+// picked, or the nearest open one.
+func (s *series) picking() {
+	p := s.picker
+	if s.vsCPU && p == 1 {
+		switch s.tick {
+		case cpuLookTicks:
+			s.cursor = s.cpuPick()
+		case cpuLookTicks * 2:
+			s.choose(s.cursor)
+		}
+		return
+	}
+	pr := s.pressed[p]
+	s.pressed = [2]game.Buttons{}
+	r, c := s.cursor/3, s.cursor%3
+	switch {
+	case pr&game.Up != 0:
+		r = (r + 2) % 3
+	case pr&game.Down != 0:
+		r = (r + 1) % 3
+	case pr&game.Left != 0:
+		c = (c + 2) % 3
+	case pr&game.Right != 0:
+		c = (c + 1) % 3
+	}
+	s.cursor = r*3 + c
+	switch {
+	case pr&game.A != 0 && s.wall[s.cursor].Owner < 0:
+		s.choose(s.cursor)
+	case s.tick >= pickTicks:
+		s.choose(s.nearestOpen(s.cursor))
+	}
+}
+
+// cpuLookTicks is how long the CPU looks at the wall before pointing, and
+// then again before picking, so that its pick can be seen.
+const cpuLookTicks = game.TickHz * 3 / 4
+
+func (s *series) choose(i int) {
+	s.chosen, s.cursor = i, i
+	s.nextRound(s.infoFor(s.wall[i].Key))
+}
+
+func (s *series) infoFor(key string) game.Info {
+	for _, list := range [][]game.Info{s.games, s.demos} {
+		for _, info := range list {
+			if info.Key == key {
+				return info
 			}
 		}
 	}
+	panic("no game " + key)
+}
+
+// nearestOpen is the open machine closest to i, counting along the wall
+// from it; there is always one while the series is on.
+func (s *series) nearestOpen(i int) int {
+	for d := range machines {
+		if j := (i + d) % machines; s.wall[j].Owner < 0 {
+			return j
+		}
+	}
+	panic("no open machine")
+}
+
+// cpuPick is the machine the CPU (player 1) picks.  Picking a machine
+// doesn't claim it: whoever wins its round does.  So there's no blocking a
+// line, only not offering one: the CPU takes a machine that would give it
+// a line, and otherwise one that wouldn't give its opponent one, if it
+// can, preferring those on the most lines still open to it.  An easy CPU
+// sometimes just picks any.
+func (s *series) cpuPick() int {
+	open := []int{}
+	for i, m := range s.wall {
+		if m.Owner < 0 {
+			open = append(open, i)
+		}
+	}
+	if s.skill == game.Easy && s.rng.IntN(3) == 0 {
+		return open[s.rng.IntN(len(open))]
+	}
+	for _, i := range open {
+		if s.completes(i, 1) {
+			return i
+		}
+	}
+	safe := slices.DeleteFunc(slices.Clone(open), func(i int) bool { return s.completes(i, 0) })
+	if len(safe) == 0 {
+		safe = open
+	}
+	best, bestN := safe[0], -1
+	for _, i := range safe {
+		n := 0
+		for _, l := range lines {
+			if slices.Contains(l[:], i) && !slices.ContainsFunc(l[:], func(j int) bool { return s.wall[j].Owner == 0 }) {
+				n++
+			}
+		}
+		if n > bestN {
+			best, bestN = i, n
+		}
+	}
+	return best
+}
+
+// completes says whether claiming machine i would give player p a line.
+func (s *series) completes(i, p int) bool {
+	for _, l := range lines {
+		if !slices.Contains(l[:], i) {
+			continue
+		}
+		n := 0
+		for _, j := range l {
+			if j == i || s.wall[j].Owner == p {
+				n++
+			}
+		}
+		if n == 3 {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *series) play() {
@@ -230,7 +398,7 @@ func (s *series) play() {
 		// judges who leads at its own limit, and calling it a draw would
 		// be wrong as often as not.  The demo just moves on.
 		if s.demo {
-			s.nextRound()
+			s.nextRound(s.draw())
 			return
 		}
 		r = game.Tie
@@ -241,8 +409,46 @@ func (s *series) play() {
 	s.winner = r.Winner
 	if r.Winner >= 0 && !s.demo {
 		s.wins[r.Winner]++
+		s.wall[s.chosen].Owner = r.Winner
 	}
 	s.setPhase(Result)
+}
+
+// afterRound follows a round's result: the series is over if its winner
+// has a line or the wall is full, and otherwise the loser picks next, or
+// after a tie the same player picks again.
+func (s *series) afterRound() {
+	if s.demo {
+		s.nextRound(s.draw())
+		return
+	}
+	w := s.winner
+	if w >= 0 {
+		for _, l := range lines {
+			if s.wall[l[0]].Owner == w && s.wall[l[1]].Owner == w && s.wall[l[2]].Owner == w {
+				s.line = l[:]
+				break
+			}
+		}
+	}
+	if s.line == nil && s.wins[0]+s.wins[1] == machines {
+		// A full wall without a line: nine machines can't be split
+		// evenly, so the most machines decides it.
+		w = 0
+		if s.wins[1] > s.wins[0] {
+			w = 1
+		}
+	}
+	if s.line != nil || s.wins[0]+s.wins[1] == machines {
+		s.winner, s.chosen = w, -1
+		s.setPhase(Over)
+		return
+	}
+	if w >= 0 {
+		s.picker = 1 - w
+	}
+	s.cursor, s.chosen = s.nearestOpen(s.cursor), -1
+	s.setPhase(Pick)
 }
 
 // fresh says whether the phase began this tick, so that what's sent now
@@ -263,7 +469,14 @@ func (s *series) state() stateMsg {
 		Type: "state", Phase: s.phase, Tick: s.tick, Round: s.round,
 		Wins: s.wins, Winner: s.winner, Demo: s.demo,
 	}
-	if s.info != nil && s.phase != Lobby {
+	if !s.demo && s.phase != Lobby {
+		st.Wall = slices.Clone(s.wall[:])
+		st.Picker, st.Cursor, st.Chosen, st.Line = s.picker, s.cursor, s.chosen, s.line
+		if s.phase == Pick {
+			st.Limit = pickTicks
+		}
+	}
+	if s.info != nil && s.phase != Lobby && s.phase != Pick {
 		st.Game, st.Limit, st.View = s.info.Key, s.limit(), s.g.View()
 		if s.fresh() {
 			st.Setup = game.SetupOf(s.g)

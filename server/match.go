@@ -25,7 +25,6 @@ type helloMsg struct {
 	Host       bool   `json:"host"` // whether this player's settings are used
 	TickHz     int    `json:"tickHz"`
 	IntroTicks int    `json:"introTicks"`
-	WinsNeeded int    `json:"winsNeeded"`
 	// Games are every game the player may be shown, demos included, and
 	// Playable the keys of those a series may draw.
 	Games    []game.Info `json:"games"`
@@ -59,6 +58,15 @@ type stateMsg struct {
 	Winner int `json:"winner"`
 	// Demo is set while the series is an attract-mode demo.
 	Demo bool `json:"demo,omitempty"`
+	// Wall is the machine wall, once a series has begun: each machine's
+	// game and owner (-1 for none).  Picker is who picks the next machine,
+	// Cursor the machine they're pointing at, Chosen the one being played
+	// (-1 between rounds), and Line the winning line, once there is one.
+	Wall   []machine `json:"wall,omitempty"`
+	Picker int       `json:"picker"`
+	Cursor int       `json:"cursor"`
+	Chosen int       `json:"chosen"`
+	Line   []int     `json:"line,omitempty"`
 }
 
 // match connects a series to the players' connections, until a human in
@@ -112,7 +120,7 @@ func (m *match) run() {
 		}
 		p.send(helloMsg{
 			Type: "hello", Player: player, Opponent: opponent, Host: player == host,
-			TickHz: game.TickHz, IntroTicks: introTicks, WinsNeeded: winsNeeded,
+			TickHz: game.TickHz, IntroTicks: introTicks,
 			Games: m.shown(), Playable: keys(m.series.games),
 		})
 	}
@@ -181,7 +189,7 @@ func (m *match) broadcast() {
 		}
 	}
 	fresh := s.fresh()
-	if !fresh && s.phase != Play && (s.phase == Lobby || s.phase == Over || s.tick%10 != 0) {
+	if !fresh && s.phase != Play && s.phase != Pick && (s.phase == Lobby || s.phase == Over || s.tick%10 != 0) {
 		return
 	}
 	st := s.state()

@@ -1,8 +1,10 @@
 # Cyber Laundromat
 
-Best-of-five duels between two players (or one and the CPU), each round a
-different minigame after an arcade or home-computer classic: first to win
-three takes the series.  The games keep their originals' mechanics but share
+Duels between two players (or one and the CPU) across minigames after arcade
+and home-computer classics, played on a wall of nine washing machines.  Each
+machine runs a game behind its glass; the loser of the last round picks the
+next machine, and whoever wins its game claims it.  Three in a row takes the
+wall, or the most machines if it fills.  The games keep their originals' mechanics but share
 one look of their own.
 
 The Go server runs every game; browsers send button states and draw what

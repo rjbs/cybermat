@@ -92,20 +92,24 @@ func TestCPUSeries(t *testing.T) {
 	}
 
 	c.send(clientMsg{Type: "start", Only: "pong"})
-	st := await[stateMsg](c, "state", func(s stateMsg) bool { return s.Phase == Intro })
-	if st.Game != "pong" || st.Round != 1 || st.View == nil {
+	st := await[stateMsg](c, "state", func(s stateMsg) bool { return s.Phase == Pick })
+	if len(st.Wall) != machines || st.Wall[0].Key != "pong" || st.Chosen != -1 {
 		t.Fatalf("series opened with %+v", st)
+	}
+	st = await(c, "state", func(s stateMsg) bool { return s.Phase == Intro })
+	if st.Game != "pong" || st.Round != 1 || st.View == nil || st.Chosen < 0 {
+		t.Fatalf("first round opened with %+v", st)
 	}
 	await(c, "state", func(s stateMsg) bool { return s.Phase == Play })
 	st = await(c, "state", func(s stateMsg) bool { return s.Phase == Over })
-	if st.Winner < 0 || st.Wins[st.Winner] != winsNeeded {
-		t.Errorf("series over with winner %d, wins %v", st.Winner, st.Wins)
+	if st.Winner < 0 || (st.Line == nil && st.Wins[0]+st.Wins[1] != machines) {
+		t.Errorf("series over with winner %d, wins %v, line %v", st.Winner, st.Wins, st.Line)
 	}
 
 	c.send(clientMsg{Type: "start"})
-	st = await(c, "state", func(s stateMsg) bool { return s.Phase == Intro })
-	if st.Round != 1 || st.Wins != [2]int{} {
-		t.Errorf("rematch opened with round %d, wins %v", st.Round, st.Wins)
+	st = await(c, "state", func(s stateMsg) bool { return s.Phase == Pick })
+	if st.Round != 0 || st.Wins != [2]int{} || st.Line != nil {
+		t.Errorf("rematch opened with round %d, wins %v, line %v", st.Round, st.Wins, st.Line)
 	}
 }
 
