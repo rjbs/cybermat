@@ -96,6 +96,7 @@ type Game struct {
 	Lanes  [Rows]Lane
 	Frogs  [2]Frog
 	result game.Result
+	events []game.Event // what happened in the last Step
 }
 
 func New(seed uint64) *Game {
@@ -290,6 +291,7 @@ func tapped(in game.Input) game.Buttons {
 }
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -307,12 +309,16 @@ func (g *Game) Step(in [2]game.Input) {
 		f.X += g.drift(f.Row)
 		if g.out(f.Row, f.X, g.Tick) {
 			f.Out = OutTicks
+			g.event(game.Hit, p)
 			continue
 		}
 		if f.Row > f.Best {
 			f.Best, f.BestAt = f.Row, g.Tick
 		}
 		home[p] = f.Row == Goal
+		if home[p] {
+			g.event(game.Score, p)
+		}
 	}
 
 	switch {
@@ -365,61 +371,110 @@ func (g *Game) furthest() game.Result {
 	return game.Tie
 }
 
+// event notes that something happened to player p, where p's frog is.
+func (g *Game) event(kind string, p int) {
+	f := g.Frogs[p]
+	g.events = append(g.events, game.Event{Kind: kind, Player: p, X: f.X + float64(p)*Half, Y: rowY(f.Row)})
+}
+
+// rowY is the height of the middle of row r in the play area, measured
+// down from the top.
+func rowY(r int) float64 { return H - (float64(r)+0.5)*RowH }
+
+func (g *Game) Events() []game.Event { return g.events }
+
 func (g *Game) Result() game.Result { return g.result }
 
-type thingView struct {
-	X    float64 `json:"x"` // left edge
+// setup is what the renderer draws by, all round: the field's measure and
+// the lanes, with what's in each.  Things are listed in the order the
+// view gives their places.
+type setup struct {
+	W       float64     `json:"w"`
+	H       float64     `json:"h"`
+	Half    float64     `json:"half"`
+	Rows    int         `json:"rows"`
+	RowH    float64     `json:"rowH"`
+	Median  int         `json:"median"`
+	Goal    int         `json:"goal"`
+	TurtleW float64     `json:"turtleW"`
+	Lanes   []laneSetup `json:"lanes"`
+}
+
+type laneSetup struct {
+	Row    int          `json:"row"`
+	River  bool         `json:"river"`
+	Dir    int          `json:"dir"`
+	Things []thingSetup `json:"things"`
+}
+
+type thingSetup struct {
 	W    float64 `json:"w"`
 	Kind string  `json:"kind"`
-	Sub  int     `json:"sub,omitempty"`
 }
 
-type laneView struct {
-	Row    int         `json:"row"`
-	River  bool        `json:"river"`
-	Dir    int         `json:"dir"`
-	Things []thingView `json:"things"`
-}
-
-type frogView struct {
-	X    float64 `json:"x"` // center, across the whole field
-	Row  int     `json:"row"`
-	Out  int     `json:"out"`  // ticks left out, or 0
-	Hop  bool    `json:"hop"`  // in the air, just after a hop
-	Face int     `json:"face"` // quarter turns clockwise from up
-	Best int     `json:"best"`
-}
-
-type view struct {
-	Rows  int         `json:"rows"`
-	Lanes []laneView  `json:"lanes"`
-	Frogs [2]frogView `json:"frogs"`
-}
-
-func (g *Game) View() any {
-	v := view{Rows: Rows, Lanes: []laneView{}}
+func (g *Game) Setup() any {
+	s := setup{W: W, H: H, Half: Half, Rows: Rows, RowH: RowH, Median: Median, Goal: Goal, TurtleW: TurtleW, Lanes: []laneSetup{}}
 	for r := range g.Lanes {
 		l := &g.Lanes[r]
 		if len(l.Things) == 0 {
 			continue
 		}
-		lv := laneView{Row: r, River: l.River, Dir: 1, Things: []thingView{}}
+		ls := laneSetup{Row: r, River: l.River, Dir: 1}
 		if l.Vel < 0 {
-			lv.Dir = -1
+			ls.Dir = -1
 		}
 		for _, th := range l.Things {
-			x := l.left(th, g.Tick)
-			for k := -1.0; k <= 1; k++ {
-				if a := x + k*Half; a < W && a+th.Len > 0 {
-					lv.Things = append(lv.Things, thingView{X: a, W: th.Len, Kind: th.Kind, Sub: sub(th, g.Tick)})
-				}
-			}
+			ls.Things = append(ls.Things, thingSetup{W: th.Len, Kind: th.Kind})
+		}
+		s.Lanes = append(s.Lanes, ls)
+	}
+	return s
+}
+
+// A thingView is where a thing is now.  The renderer draws it again a
+// half-width to either side, for the other frog's half and for the part
+// of it that has wrapped around.
+type thingView struct {
+	X   float64 `json:"x"` // left edge, within [0, Half]
+	Sub int     `json:"sub,omitempty"`
+}
+
+type frogView struct {
+	X    float64 `json:"x"` // center, across the whole field
+	Row  int     `json:"row"`
+	Out  bool    `json:"out,omitempty"`
+	Hop  bool    `json:"hop,omitempty"` // in the air, just after a hop
+	Face int     `json:"face"`          // quarter turns clockwise from up
+	Best int     `json:"best"`
+}
+
+// view is what moves: the things in each lane of the setup, in its order,
+// and the frogs.
+type view struct {
+	Lanes [][]thingView `json:"lanes"`
+	Frogs [2]frogView   `json:"frogs"`
+}
+
+// tenth rounds a place on the field to a tenth of a unit, which is all
+// the renderer needs and keeps the view small.
+func tenth(x float64) float64 { return math.Round(x*10) / 10 }
+
+func (g *Game) View() any {
+	v := view{Lanes: [][]thingView{}}
+	for r := range g.Lanes {
+		l := &g.Lanes[r]
+		if len(l.Things) == 0 {
+			continue
+		}
+		var lv []thingView
+		for _, th := range l.Things {
+			lv = append(lv, thingView{X: tenth(l.left(th, g.Tick)), Sub: sub(th, g.Tick)})
 		}
 		v.Lanes = append(v.Lanes, lv)
 	}
 	for p, f := range g.Frogs {
 		v.Frogs[p] = frogView{
-			X: f.X + float64(p)*Half, Row: f.Row, Out: f.Out,
+			X: tenth(f.X + float64(p)*Half), Row: f.Row, Out: f.Out > 0,
 			Hop: f.Cool > HopCool/2, Face: f.Face, Best: f.Best,
 		}
 	}

@@ -1,36 +1,35 @@
 // Crossing: draws the frogger view.  Field units match the play area; rows
-// count up from the start strip at the bottom.
+// count up from the start strip at the bottom.  The lanes, what's in them,
+// and the field's measure come from the round's setup; the view says only
+// where things are now.
 
 import { PLAYER, INK, DIM, GRID, ACCENT, stroke, box, circle, text } from '../style.js';
 
-const MEDIAN = 6, GOAL = 12, OUT_TICKS = 45, TURTLE_W = 34;
-
 export function draw(ctx, v, f) {
-  const { w, h } = f.area;
-  const rowH = h / v.rows;
+  const { w, h, half, rowH, median, goal, turtleW, lanes } = f.setup;
   const top = r => h - (r + 1) * rowH;
   const mid = r => h - (r + 0.5) * rowH;
 
   // Scenery: faint bands for the road and the river, dashed lane lines on
   // the road, and the strips of safe ground drawn as edges.
   ctx.save();
-  for (let r = 1; r < GOAL; r++) {
-    if (r === MEDIAN) continue;
-    ctx.globalAlpha = r > MEDIAN ? 0.35 : 0.18;
-    ctx.fillStyle = r > MEDIAN ? GRID : DIM;
+  for (let r = 1; r < goal; r++) {
+    if (r === median) continue;
+    ctx.globalAlpha = r > median ? 0.35 : 0.18;
+    ctx.fillStyle = r > median ? GRID : DIM;
     ctx.fillRect(0, top(r), w, rowH);
   }
   ctx.restore();
-  for (let r = 2; r < MEDIAN; r++) {
+  for (let r = 2; r < median; r++) {
     stroke(ctx, [[0, top(r - 1)], [w, top(r - 1)]], DIM, { width: 1, blur: 0, dash: [18, 16] });
   }
-  for (const r of [0, MEDIAN]) {
+  for (const r of [0, median]) {
     stroke(ctx, [[0, top(r)], [w, top(r)]], DIM, { width: 1, blur: 0 });
     stroke(ctx, [[0, top(r) + rowH], [w, top(r) + rowH]], DIM, { width: 1, blur: 0 });
   }
-  for (let r = MEDIAN + 1; r < GOAL; r++) {
+  for (let r = median + 1; r < goal; r++) {
     // A few ripples, drifting with the current.
-    const lane = v.lanes.find(l => l.row === r);
+    const lane = lanes.find(l => l.row === r);
     const drift = ((f.t / 40) * (lane?.dir ?? 1)) % 120;
     for (let x = -120 + drift; x < w + 120; x += 120) {
       for (const [dx, dy] of [[0, -10], [60, 10]]) {
@@ -39,28 +38,40 @@ export function draw(ctx, v, f) {
       }
     }
   }
-  stroke(ctx, [[0, top(GOAL) + rowH], [w, top(GOAL) + rowH]], ACCENT, { width: 2, blur: 8 });
-  text(ctx, 'FAR BANK', w / 4, mid(GOAL), { size: 13, color: ACCENT, spacing: 4 });
-  text(ctx, 'FAR BANK', 3 * w / 4, mid(GOAL), { size: 13, color: ACCENT, spacing: 4 });
-  stroke(ctx, [[w / 2, top(GOAL) + rowH], [w / 2, h]], DIM, { width: 1, blur: 0, dash: [6, 10] });
+  stroke(ctx, [[0, top(goal) + rowH], [w, top(goal) + rowH]], ACCENT, { width: 2, blur: 8 });
+  text(ctx, 'FAR BANK', half / 2, mid(goal), { size: 13, color: ACCENT, spacing: 4 });
+  text(ctx, 'FAR BANK', 3 * half / 2, mid(goal), { size: 13, color: ACCENT, spacing: 4 });
+  stroke(ctx, [[half, top(goal) + rowH], [half, h]], DIM, { width: 1, blur: 0, dash: [6, 10] });
 
-  for (const lane of v.lanes) {
-    for (const th of lane.things) drawThing(ctx, th, lane.dir, mid(lane.row), rowH);
-  }
+  // Each thing is drawn where it is, and again a half-width to either
+  // side: on the other frog's half, and where it has wrapped around.
+  lanes.forEach((lane, i) => {
+    lane.things.forEach((th, j) => {
+      const at = v.lanes[i][j];
+      for (let k = -1; k <= 1; k++) {
+        const x = at.x + k * half;
+        if (x < w && x + th.w > 0) {
+          drawThing(ctx, { ...th, x, sub: at.sub ?? 0 }, lane.dir, mid(lane.row), rowH, turtleW);
+        }
+      }
+    });
+  });
 
   for (let p = 0; p < 2; p++) {
     const fr = v.frogs[p];
     if (fr.best > 0) {
-      const y = top(fr.best) + rowH, x0 = p * w / 2;
-      stroke(ctx, [[x0 + 18, y], [x0 + w / 2 - 18, y]], PLAYER[p], { width: 1, blur: 0, dash: [3, 9] });
+      const y = top(fr.best) + rowH, x0 = p * half;
+      stroke(ctx, [[x0 + 18, y], [x0 + half - 18, y]], PLAYER[p], { width: 1, blur: 0, dash: [3, 9] });
       const ex = p === 0 ? 4 : w - 4, dx = p === 0 ? 1 : -1;
       stroke(ctx, [[ex, y - 7], [ex + dx * 10, y], [ex, y + 7]], PLAYER[p], { width: 2, blur: 6, close: true });
     }
   }
-  for (let p = 0; p < 2; p++) drawFrog(ctx, v.frogs[p], mid(v.frogs[p].row), PLAYER[p]);
+  for (let p = 0; p < 2; p++) {
+    if (!v.frogs[p].out) drawFrog(ctx, v.frogs[p], mid(v.frogs[p].row), PLAYER[p]);
+  }
 }
 
-function drawThing(ctx, th, dir, y, rowH) {
+function drawThing(ctx, th, dir, y, rowH, turtleW) {
   const hh = rowH * 0.62;
   switch (th.kind) {
     case 'car': {
@@ -85,9 +96,9 @@ function drawThing(ctx, th, dir, y, rowH) {
       break;
     }
     case 'turtles': {
-      const n = Math.round(th.w / TURTLE_W), r = TURTLE_W / 2 - 4;
+      const n = Math.round(th.w / turtleW), r = turtleW / 2 - 4;
       for (let i = 0; i < n; i++) {
-        const cx = th.x + (i + 0.5) * TURTLE_W;
+        const cx = th.x + (i + 0.5) * turtleW;
         if (th.sub === 2) {
           stroke(ctx, [[cx - 8, y], [cx - 3, y - 3], [cx + 3, y], [cx + 8, y - 3]], DIM, { width: 1, blur: 0 });
           continue;
@@ -105,18 +116,9 @@ function drawThing(ctx, th, dir, y, rowH) {
 
 // drawFrog draws a frog centered at (x, y), turned the way it last hopped:
 // a pointed body with four legs, the legs stretched out mid-hop.  A frog
-// that's out is a cross, fading until it starts again.
+// that's out isn't drawn; the client's burst for its hit marks the spot.
 function drawFrog(ctx, fr, y, color) {
   const x = fr.x;
-  if (fr.out > 0) {
-    ctx.save();
-    ctx.globalAlpha = fr.out / OUT_TICKS;
-    stroke(ctx, [[x - 10, y - 10], [x + 10, y + 10]], color, { width: 2 });
-    stroke(ctx, [[x + 10, y - 10], [x - 10, y + 10]], color, { width: 2 });
-    circle(ctx, x, y, 15, color, { width: 1, blur: 0 });
-    ctx.restore();
-    return;
-  }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(fr.face * Math.PI / 2);

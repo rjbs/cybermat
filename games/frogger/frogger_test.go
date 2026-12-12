@@ -1,6 +1,8 @@
 package frogger
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -100,29 +102,67 @@ func TestResults(t *testing.T) {
 	atTick(t, "time: dead level", Limit-1, [2]int{0, 0}, [2]int{9, 9}, [2]int{50, 50}, [2]game.Buttons{}, game.Tie)
 }
 
-// Every lane repeats each half-width, so a frog at the same spot on either
-// side meets the same fate.
-func TestHalvesAlike(t *testing.T) {
+// eventsAfterTaps clears the field but for lane, at row 1, puts player p's
+// frog at row and x, and steps once per entry of taps, tapping that entry
+// for p.  It checks the events reported along the way, each written as
+// kind:player, and that each was placed at its frog.
+func eventsAfterTaps(t *testing.T, name string, p int, lane Lane, row int, x float64, taps []game.Buttons, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(1)
+		g.Lanes = [Rows]Lane{1: lane}
+		g.Frogs[p].Row, g.Frogs[p].X = row, x
+		var got []string
+		for _, b := range taps {
+			var in [2]game.Input
+			in[p] = game.Input{Held: b, Pressed: b}
+			g.Step(in)
+			for _, ev := range g.Events() {
+				got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+				f := g.Frogs[ev.Player]
+				if wx, wy := f.X+float64(ev.Player)*Half, rowY(f.Row); ev.X != wx || ev.Y != wy {
+					t.Errorf("%s at (%.1f, %.1f), but its frog is at (%.1f, %.1f)", ev.Kind, ev.X, ev.Y, wx, wy)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	U := game.Up
+	eventsAfterTaps(t, "safe hops", 0, Lane{}, 0, 240, ticks(HopCool, U, U), nil)
+	eventsAfterTaps(t, "struck", 0, car, 0, 220, ticks(OutTicks, U), []string{"hit:0"})
+	eventsAfterTaps(t, "struck on the right", 1, car, 0, 220, ticks(OutTicks, U), []string{"hit:1"})
+	eventsAfterTaps(t, "drowned twice", 0, water, 0, 240, append(ticks(OutTicks, U), U), []string{"hit:0", "hit:0"})
+	eventsAfterTaps(t, "home", 1, Lane{}, Goal-1, 240, ticks(5, U), []string{"score:1"})
+}
+
+// The view gives a place for each thing in each lane of the setup, in
+// order, and every place is within the first half-width, from which the
+// renderer draws the thing on both halves.
+func TestViewFitsSetup(t *testing.T) {
 	g := New(7)
-	v := g.View().(view)
-	for _, l := range v.Lanes {
-		var sides [2][]float64
-		for _, th := range l.Things {
-			switch {
-			case th.X >= 0 && th.X < Half:
-				sides[0] = append(sides[0], th.X)
-			case th.X >= Half:
-				sides[1] = append(sides[1], th.X-Half)
+	s := g.Setup().(setup)
+	for range 3 {
+		v := g.View().(view)
+		if len(v.Lanes) != len(s.Lanes) {
+			t.Fatalf("tick %d: %d lanes in the view, %d in the setup", g.Tick, len(v.Lanes), len(s.Lanes))
+		}
+		for i, l := range s.Lanes {
+			if len(v.Lanes[i]) != len(l.Things) {
+				t.Errorf("tick %d, row %d: %d things in the view, %d in the setup", g.Tick, l.Row, len(v.Lanes[i]), len(l.Things))
+				continue
+			}
+			for j, th := range v.Lanes[i] {
+				if th.X < 0 || th.X > Half {
+					t.Errorf("tick %d, row %d: thing %d at %.1f", g.Tick, l.Row, j, th.X)
+				}
 			}
 		}
-		if len(sides[0]) != len(sides[1]) {
-			t.Fatalf("row %d: %d things start on the left, %d on the right", l.Row, len(sides[0]), len(sides[1]))
-		}
-		for i := range sides[0] {
-			if d := sides[0][i] - sides[1][i]; d < -1e-9 || d > 1e-9 {
-				t.Errorf("row %d: thing %d at %.1f on the left, %.1f on the right", l.Row, i, sides[0][i], sides[1][i])
-			}
-		}
+		g.Tick += 1000
 	}
 }
 
