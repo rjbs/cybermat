@@ -5,6 +5,7 @@ import (
 	"circuitduel/game"
 	"circuitduel/games/combat"
 	"circuitduel/games/cycles"
+	"circuitduel/games/frogger"
 	"circuitduel/games/gorillas"
 	"circuitduel/games/pong"
 	"circuitduel/games/stack"
@@ -17,6 +18,7 @@ var All = []game.Info{
 	cycles.Info,
 	combat.Info,
 	stack.Info,
+	frogger.Info,
 	gorillas.Info,
 }
 
