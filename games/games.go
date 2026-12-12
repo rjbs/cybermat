@@ -4,6 +4,7 @@ package games
 import (
 	"circuitduel/game"
 	"circuitduel/games/combat"
+	"circuitduel/games/cycles"
 	"circuitduel/games/gorillas"
 	"circuitduel/games/pong"
 	"circuitduel/games/stack"
@@ -13,6 +14,7 @@ import (
 var All = []game.Info{
 	transfer.Info,
 	pong.Info,
+	cycles.Info,
 	combat.Info,
 	stack.Info,
 	gorillas.Info,
