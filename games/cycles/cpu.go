@@ -4,7 +4,7 @@ import (
 	"math/rand/v2"
 	"slices"
 
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 type skill struct {

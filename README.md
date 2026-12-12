@@ -8,8 +8,8 @@ one look of their own.
 The Go server runs every game; browsers send button states and draw what
 they're sent.
 
-    go run ./cmd/circuitduel            # then open http://localhost:8080/
-    go run ./cmd/circuitduel -dev web   # serve web/ from disk while editing it
+    go run ./cmd/cybermat            # then open http://localhost:8080/
+    go run ./cmd/cybermat -dev web   # serve web/ from disk while editing it
     go test ./...
 
 To play someone else, click *Play a friend* and send them the link it shows.
@@ -25,9 +25,9 @@ address they can reach, since the link uses whatever address you opened.
   minigame should pass.
 - `games/` — the minigames, one package each, and the list a series draws
   from.  `games/pong` is the simplest, and the model for the others.
-  `games/transfer` adapts Circuit Duel, whose rules live in `engine/`.
-- `engine/` — Circuit Duel's rules, wiring generation, and CPU player, after
-  the transfer game in *Paradroid*.
+  `games/transfer` adapts Circuit Duel, whose rules live in its `engine/`.
+- `games/transfer/engine/` — Circuit Duel's rules, wiring generation, and
+  CPU player, after the transfer game in *Paradroid*.
 - `server/` — series against the CPU or between two players paired by
   invite link.
 - `web/` — the browser client, embedded in the binary.  `style.js` holds

@@ -5,8 +5,8 @@ import (
 	"math/bits"
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 func at(x, y float64, aim int) Gunman { return Gunman{X: x, Y: y, Aim: aim, Shots: Magazine} }

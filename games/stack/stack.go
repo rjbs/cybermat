@@ -12,7 +12,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 const (

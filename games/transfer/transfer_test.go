@@ -3,8 +3,8 @@ package transfer
 import (
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 // Ties are common in Circuit Duel; see the thread on an odd cell count.

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"circuitduel/game"
-	"circuitduel/games"
+	"cybermat/game"
+	"cybermat/games"
 )
 
 // clientMsg is everything a client may send.  Fields not used by a given

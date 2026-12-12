@@ -1,4 +1,4 @@
-module circuitduel
+module cybermat
 
 go 1.26.3
 

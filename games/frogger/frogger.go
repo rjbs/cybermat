@@ -18,7 +18,7 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 // The field is measured in the same units as the client's play area.  Rows

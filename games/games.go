@@ -2,16 +2,16 @@
 package games
 
 import (
-	"circuitduel/game"
-	"circuitduel/games/combat"
-	"circuitduel/games/cycles"
-	"circuitduel/games/frogger"
-	"circuitduel/games/gorillas"
-	"circuitduel/games/gunfight"
-	"circuitduel/games/lander"
-	"circuitduel/games/pong"
-	"circuitduel/games/stack"
-	"circuitduel/games/transfer"
+	"cybermat/game"
+	"cybermat/games/combat"
+	"cybermat/games/cycles"
+	"cybermat/games/frogger"
+	"cybermat/games/gorillas"
+	"cybermat/games/gunfight"
+	"cybermat/games/lander"
+	"cybermat/games/pong"
+	"cybermat/games/stack"
+	"cybermat/games/transfer"
 )
 
 var All = []game.Info{

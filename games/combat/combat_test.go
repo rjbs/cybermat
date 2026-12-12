@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 var fire = [2]game.Input{{Held: game.A, Pressed: game.A}, {}}

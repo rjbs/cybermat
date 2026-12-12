@@ -3,8 +3,8 @@ package frogger
 import (
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 // Some lanes for the rule tests, all with something whose left edge is at

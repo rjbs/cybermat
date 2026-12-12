@@ -11,7 +11,7 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 // The arena is measured in the same units as the client's play area, so

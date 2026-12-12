@@ -20,7 +20,7 @@ import (
 	"math"
 	"math/rand/v2"
 
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 // Everything is measured in play-area units, per tick, with y growing

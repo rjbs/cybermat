@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 // board builds a board whose bottom rows are rows, top to bottom: '.' is

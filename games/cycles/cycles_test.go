@@ -3,8 +3,8 @@ package cycles
 import (
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 type spot struct {

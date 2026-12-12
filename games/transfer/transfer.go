@@ -4,8 +4,8 @@
 package transfer
 
 import (
-	"circuitduel/engine"
-	"circuitduel/game"
+	"cybermat/game"
+	"cybermat/games/transfer/engine"
 )
 
 // The engine ticks at engine.TickHz, a fraction of the series' rate; it

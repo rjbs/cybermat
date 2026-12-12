@@ -3,8 +3,8 @@ package pong
 import (
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 // afterServe serves the ball from center at velocity (vx, vy), parks the

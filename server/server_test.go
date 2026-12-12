@@ -13,8 +13,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"circuitduel/game"
-	"circuitduel/games"
+	"cybermat/game"
+	"cybermat/games"
 )
 
 type client struct {

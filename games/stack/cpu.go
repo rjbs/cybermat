@@ -3,7 +3,7 @@ package stack
 import (
 	"math/rand/v2"
 
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 type skill struct {

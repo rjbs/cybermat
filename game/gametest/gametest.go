@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 // Play runs a whole round of info's game between two CPUs, the way the

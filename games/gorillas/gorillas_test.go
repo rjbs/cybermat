@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 // Flat is the roof height of the city flatCity builds.

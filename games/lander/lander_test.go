@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"circuitduel/game"
-	"circuitduel/game/gametest"
+	"cybermat/game"
+	"cybermat/game/gametest"
 )
 
 // An approach is a lander's state just before touchdown: how far its

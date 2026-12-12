@@ -10,7 +10,7 @@
 package cycles
 
 import (
-	"circuitduel/game"
+	"cybermat/game"
 )
 
 // The grid's cells are Cell units square in the client's play area.

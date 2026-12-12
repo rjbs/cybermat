@@ -1,6 +1,7 @@
-// Command circuitduel serves the circuit duel game.
+// Command cybermat serves Cyber Laundromat, a collection of two-player
+// minigames.
 //
-//	circuitduel [-addr :8080] [-dev web]
+//	cybermat [-addr :8080] [-dev web]
 //
 // With -dev, static files are served from the named directory instead of
 // the copies embedded in the binary, so client changes need only a reload.
@@ -13,8 +14,8 @@ import (
 	"net/http"
 	"os"
 
-	"circuitduel/server"
-	"circuitduel/web"
+	"cybermat/server"
+	"cybermat/web"
 )
 
 func main() {
