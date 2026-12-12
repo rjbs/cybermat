@@ -1,7 +1,9 @@
 package lander
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -22,24 +24,31 @@ var flat = approach{vy: 0.1}
 // high is a lander parked far above its pad, nowhere near touching down.
 var high = approach{vy: -1}
 
-// touchdown places each player's lander a few units above its pad as
-// described by its approach, lets them fall with no input, and checks the
-// round's result when it first ends.
+// approached is a new game with each player's lander a few units above
+// its pad as described by its approach.
+func approached(approaches [2]approach) *Game {
+	g := New(1)
+	for p, a := range approaches {
+		pad := g.Pad
+		y := pad.Y - FootDrop - 3
+		if a == high {
+			y = StartY
+		}
+		g.Landers[p] = Lander{
+			X: (pad.X0+pad.X1)/2 + a.dx, Y: y,
+			VX: a.vx, VY: a.vy, Angle: a.tilt * math.Pi / 180, Fuel: FuelMax,
+		}
+	}
+	return g
+}
+
+// touchdown places each player's lander as described by its approach, lets
+// them fall with no input, and checks the round's result when it first
+// ends.
 func touchdown(t *testing.T, name string, approaches [2]approach, want game.Result) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
-		g := New(1)
-		for p, a := range approaches {
-			pad := g.Pad
-			y := pad.Y - FootDrop - 3
-			if a == high {
-				y = StartY
-			}
-			g.Landers[p] = Lander{
-				X: (pad.X0+pad.X1)/2 + a.dx, Y: y,
-				VX: a.vx, VY: a.vy, Angle: a.tilt * math.Pi / 180, Fuel: FuelMax,
-			}
-		}
+		g := approached(approaches)
 		for i := 0; i < 30 && !g.Result().Done; i++ {
 			g.Step([2]game.Input{})
 		}
@@ -61,6 +70,42 @@ func TestTouchdown(t *testing.T) {
 	touchdown(t, "both land alike", [2]approach{flat, flat}, game.Tie)
 	touchdown(t, "both land, the softer wins", [2]approach{{vy: 0.3}, {vx: 0.1, vy: 0.3}}, game.Win(0))
 	touchdown(t, "both crash", [2]approach{{vy: 1}, {vy: 1}}, game.Tie)
+}
+
+// eventsOnApproach places each player's lander as touchdown does, lets
+// them fall until the round ends, and checks the events reported along the
+// way, each written as kind:player.  Every event must also be placed where
+// the view shows that player's lander.
+func eventsOnApproach(t *testing.T, name string, approaches [2]approach, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := approached(approaches)
+		var got []string
+		for i := 0; i < 30 && !g.Result().Done; i++ {
+			g.Step([2]game.Input{})
+			v := g.View().(view)
+			for _, ev := range g.Events() {
+				got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+				if l := v.Landers[ev.Player]; ev.X != l.X || ev.Y != l.Y {
+					t.Errorf("%s at (%.1f, %.1f), but lander at (%.1f, %.1f)", ev.Kind, ev.X, ev.Y, l.X, l.Y)
+				}
+			}
+		}
+		g.Step([2]game.Input{})
+		if len(g.Events()) != 0 {
+			t.Errorf("events %v after the round ended", g.Events())
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	eventsOnApproach(t, "a landing", [2]approach{flat, high}, []string{"landed:0"})
+	eventsOnApproach(t, "a crash on the right", [2]approach{high, {vy: 1}}, []string{"destroyed:1"})
+	eventsOnApproach(t, "one lands as one crashes", [2]approach{{vx: 0.7, vy: 0.5}, {vy: 0.5}}, []string{"destroyed:0", "landed:1"})
+	eventsOnApproach(t, "both crash", [2]approach{{vy: 1}, {vy: 1}}, []string{"destroyed:0", "destroyed:1"})
 }
 
 // leaves puts player 0's lander at (x, y) with velocity (vx, vy) and says
@@ -150,7 +195,8 @@ func mirrorFlight(t *testing.T, name string, held game.Buttons, ticks int) {
 	if b.X != W-a.X || a.Y != b.Y || a.Angle != -b.Angle || a.Crashed != b.Crashed {
 		t.Errorf("%s: landers %+v and %+v aren't mirrored", name, a, b)
 	}
-	if v.Pads[1].X1 != W-v.Pads[0].X0 || v.Terrain[1][len(v.Terrain[1])-2][0] != W-v.Terrain[0][1][0] {
+	s := g.Setup().(setup)
+	if s.Pads[1].X1 != W-s.Pads[0].X0 || s.Terrain[1][len(s.Terrain[1])-2][0] != W-s.Terrain[0][1][0] {
 		t.Errorf("%s: grounds aren't mirrored", name)
 	}
 }

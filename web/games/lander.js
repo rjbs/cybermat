@@ -1,10 +1,10 @@
 // Touchdown: draws the lander view.  Units match the play area; each
 // player's half arrives already placed, player 1's mirrored to the right.
+// The ground, pads and limits come from the round's setup.
 
-import { PLAYER, INK, DIM, MUTE, ACCENT, stroke, solid, text, explosion } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, ACCENT, stroke, solid, text } from '../style.js';
 
-const BOOM_MS = 1300; // how long a crash's explosion takes to play out
-const FOOT = 12;   // feet below the lander's center
+const FLING_MS = 1300; // how long a crash's wreckage takes to fly apart
 const SCALE = 20;  // readout units per play-area unit per tick
 const PANEL = 140; // the width of each instrument panel
 
@@ -21,9 +21,9 @@ export function draw(ctx, v, f) {
   const { w, h } = f.area;
   stroke(ctx, [[w / 2, 0], [w / 2, h]], DIM, { dash: [10, 14], blur: 0 });
   for (let p = 0; p < 2; p++) {
-    ground(ctx, v.terrain[p], v.pads[p], f.t);
+    ground(ctx, f.setup.terrain[p], f.setup.pads[p], f.t);
     lander(ctx, v.landers[p], p, f.t, f.after);
-    readout(ctx, v, p, p === 0 ? 16 : w - 16 - PANEL);
+    readout(ctx, v.landers[p], f.setup, p, p === 0 ? 16 : w - 16 - PANEL);
   }
 }
 
@@ -41,11 +41,10 @@ function ground(ctx, terrain, pad, t) {
 function lander(ctx, l, p, t, after) {
   const color = PLAYER[p];
   if (l.crashed) {
-    // A crash ends the round, so the time since is the explosion's clock;
-    // with none to go by, show only the settled wreck.
-    const k = after == null ? 1 : after / BOOM_MS;
-    wreck(ctx, l, color, k);
-    explosion(ctx, l.x, l.y, k, color, { size: 110, shards: 20 });
+    // A crash ends the round, so the time since is the wreck's clock; with
+    // none to go by, show only the settled wreck.  The client draws the
+    // explosion itself, from the crash's event.
+    wreck(ctx, l, color, after == null ? 1 : after / FLING_MS);
     return;
   }
   ctx.save();
@@ -88,29 +87,28 @@ function groundY(terrain, x) {
 // readout is the instrument panel for player p, laid out the same in the
 // top outer corner of each half: fuel, altitude and both speeds, each
 // speed amber while too fast to land.
-function readout(ctx, v, p, x) {
-  const l = v.landers[p];
+function readout(ctx, l, setup, p, x) {
   const color = PLAYER[p];
   const row = (label, value, y, tint) => {
     text(ctx, label, x, y, { size: 12, color: MUTE, align: 'left', spacing: 2 });
     text(ctx, value, x + PANEL, y, { size: 14, color: tint, align: 'right', weight: 700 });
   };
 
-  const share = Math.max(0, l.fuel / v.fuelMax);
+  const share = Math.max(0, l.fuel / setup.fuelMax);
   row('FUEL', `${l.fuel}`, 18, share > 0.2 ? INK : ACCENT);
   stroke(ctx, [[x, 32], [x + PANEL, 32]], DIM, { width: 3, blur: 0 });
   if (share > 0) stroke(ctx, [[x, 32], [x + PANEL * share, 32]], color, { width: 3, blur: 6 });
 
-  const g = groundY(v.terrain[p], l.x);
-  const alt = g === null ? 0 : Math.max(0, (g - l.y - FOOT) / 2);
+  const g = groundY(setup.terrain[p], l.x);
+  const alt = g === null ? 0 : Math.max(0, (g - l.y - setup.footDrop) / 2);
   row('ALT', `${Math.round(alt)}`, 50, INK);
 
   const hs = Math.round(Math.abs(l.vx) * SCALE), vs = Math.round(Math.abs(l.vy) * SCALE);
   const across = l.vx < -0.01 ? '← ' : l.vx > 0.01 ? '→ ' : '';
   const down = l.vy < -0.01 ? '↑ ' : l.vy > 0.01 ? '↓ ' : '';
-  row('HORIZ', `${across}${hs}`, 70, Math.abs(l.vx) > v.safe.vx ? ACCENT : INK);
-  row('VERT', `${down}${vs}`, 90, l.vy > v.safe.vy ? ACCENT : INK);
-  if (Math.abs(l.angle) > v.safe.tilt && !l.crashed && !l.landed) {
+  row('HORIZ', `${across}${hs}`, 70, Math.abs(l.vx) > setup.safe.vx ? ACCENT : INK);
+  row('VERT', `${down}${vs}`, 90, l.vy > setup.safe.vy ? ACCENT : INK);
+  if (Math.abs(l.angle) > setup.safe.tilt && !l.crashed && !l.landed) {
     text(ctx, 'TILT', x, 110, { size: 12, color: ACCENT, align: 'left', spacing: 2 });
   }
 }

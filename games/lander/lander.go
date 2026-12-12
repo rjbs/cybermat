@@ -103,6 +103,7 @@ type Game struct {
 	Terrain [][2]float64
 	Pad     Pad
 	result  game.Result
+	events  []game.Event // what happened in the last Step
 }
 
 // New lays out the ground at random and drops both landers in at the same
@@ -143,6 +144,7 @@ func ground(rng *rand.Rand, pad Pad) [][2]float64 {
 }
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -154,8 +156,10 @@ func (g *Game) Step(in [2]game.Input) {
 		switch {
 		case l.Landed:
 			score[p] = 1
+			g.event(game.Landed, p)
 		case l.Crashed:
 			score[p] = -1
+			g.event(game.Destroyed, p)
 		}
 	}
 	switch {
@@ -171,6 +175,18 @@ func (g *Game) Step(in [2]game.Input) {
 		g.result = game.Tie
 	}
 }
+
+// event notes that something happened to player p, where its lander is
+// in the play area.
+func (g *Game) event(kind string, p int) {
+	x, y := g.Landers[p].X, g.Landers[p].Y
+	if p == 1 {
+		x = W - x
+	}
+	g.events = append(g.events, game.Event{Kind: kind, Player: p, X: x, Y: y})
+}
+
+func (g *Game) Events() []game.Event { return g.events }
 
 // softer decides between two landings on the same tick: the gentler wins.
 func (g *Game) softer() game.Result {
@@ -299,27 +315,38 @@ type limits struct {
 	Tilt float64 `json:"tilt"`
 }
 
-type view struct {
-	Landers [2]Lander       `json:"landers"`
-	Terrain [2][][2]float64 `json:"terrain"`
-	Pads    [2]Pad          `json:"pads"`
-	FuelMax int             `json:"fuelMax"`
-	Safe    limits          `json:"safe"`
+// setup is what holds all round: each half's ground and pad, player 1's
+// reflected across the divider, and the limits the instruments show.
+type setup struct {
+	Terrain  [2][][2]float64 `json:"terrain"`
+	Pads     [2]Pad          `json:"pads"`
+	FuelMax  int             `json:"fuelMax"`
+	Safe     limits          `json:"safe"`
+	FootDrop float64         `json:"footDrop"`
 }
 
-// View places each player's lander and ground in its own half, player 1's
-// reflected across the divider.
-func (g *Game) View() any {
-	v := view{
-		Landers: g.Landers,
-		Terrain: [2][][2]float64{g.Terrain, make([][2]float64, len(g.Terrain))},
-		Pads:    [2]Pad{g.Pad, {X0: W - g.Pad.X1, X1: W - g.Pad.X0, Y: g.Pad.Y}},
-		FuelMax: FuelMax,
-		Safe:    limits{VX: SafeVX, VY: SafeVY, Tilt: SafeTilt},
+func (g *Game) Setup() any {
+	s := setup{
+		Terrain:  [2][][2]float64{g.Terrain, make([][2]float64, len(g.Terrain))},
+		Pads:     [2]Pad{g.Pad, {X0: W - g.Pad.X1, X1: W - g.Pad.X0, Y: g.Pad.Y}},
+		FuelMax:  FuelMax,
+		Safe:     limits{VX: SafeVX, VY: SafeVY, Tilt: SafeTilt},
+		FootDrop: FootDrop,
 	}
 	for i, pt := range g.Terrain {
-		v.Terrain[1][len(g.Terrain)-1-i] = [2]float64{W - pt[0], pt[1]}
+		s.Terrain[1][len(g.Terrain)-1-i] = [2]float64{W - pt[0], pt[1]}
 	}
+	return s
+}
+
+type view struct {
+	Landers [2]Lander `json:"landers"`
+}
+
+// View places each player's lander in its own half, player 1's reflected
+// across the divider.
+func (g *Game) View() any {
+	v := view{Landers: g.Landers}
 	l := &v.Landers[1]
 	l.X, l.VX, l.Angle = W-l.X, -l.VX, -l.Angle
 	return v
