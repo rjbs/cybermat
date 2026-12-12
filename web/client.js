@@ -1,10 +1,11 @@
 // The browser side: sends intents to the server, draws what it sends back.
 //
-// The one thing the client predicts is its own cursor.  It moves locally at
-// the same speed limit the server enforces and tells the server where it's
-// headed; the server follows at that speed, so the two stay in step, and a
-// shot is sent with the row it's meant for, so it lands where the player
-// saw the cursor even if the server's cursor is still catching up.
+// The one thing the client predicts is its own cursor.  Each keypress moves
+// it one row at once and tells the server where it's headed; the server
+// follows at its speed limit, so a burst of quick taps may leave it briefly
+// behind.  A shot is sent with the row it's meant for, so it lands where
+// the player saw the cursor even if the server's cursor is still catching
+// up.
 
 import { makeRenderer } from './render.js';
 
@@ -16,7 +17,6 @@ const KEYMAP = {
 
 const $ = id => document.getElementById(id);
 const render = makeRenderer($('board'));
-const held = new Set();
 
 const view = {
   status: 'Connecting…', notice: '',
@@ -26,7 +26,6 @@ const view = {
   mySide: null, myCursor: 0,
 };
 let ws = null;
-let nextMoveAt = 0;
 let doneAt = null;
 
 // What to connect as: { cpu: true }, { host: true }, or { room: code }.
@@ -154,6 +153,7 @@ function press(k) {
     else if (st.phase === 'choose') send({ type: 'start' });
     else if (st.phase === 'play') send({ type: 'fire', row: view.myCursor });
   }
+  if (k === 'up' || k === 'down') moveCursor(k === 'up' ? -1 : 1);
   if (st?.phase === 'choose' && (k === 'left' || k === 'right')) {
     send({ type: 'side', side: k === 'left' ? 0 : 1 });
   }
@@ -164,28 +164,21 @@ addEventListener('keydown', e => {
   if (!k || e.target instanceof HTMLInputElement) return;
   e.preventDefault();
   if (!e.repeat) press(k);
-  held.add(k);
 });
-addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) held.delete(k); });
-addEventListener('blur', () => held.clear());
 for (const sel of document.querySelectorAll('select')) {
   sel.addEventListener('change', () => sel.blur());
 }
 
-function moveCursor(now) {
+function moveCursor(dir) {
   const st = view.state;
   if (!st || st.phase === 'done' || view.mySide === null) return;
-  const dir = held.has('up') ? -1 : held.has('down') ? 1 : 0;
-  if (!dir || now < nextMoveAt) return;
   const row = Math.max(0, Math.min(view.rows - 1, view.myCursor + dir));
   if (row === view.myCursor) return;
   view.myCursor = row;
-  nextMoveAt = now + view.rules.moveTicks * 1000 / view.rules.tickHz;
   send({ type: 'move', row });
 }
 
-function frame(now) {
-  moveCursor(now);
+function frame() {
   render(view);
   requestAnimationFrame(frame);
 }
