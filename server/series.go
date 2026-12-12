@@ -235,7 +235,13 @@ func (s *series) nextRound(info game.Info) {
 	s.setPhase(Intro)
 }
 
-func (s *series) setPhase(p Phase) { s.phase, s.tick = p, 0 }
+// setPhase moves the series to phase p.  Presses made before it don't
+// carry over: the press that started a series, or one made during a
+// result card, mustn't count as the first move of what follows.
+func (s *series) setPhase(p Phase) {
+	s.phase, s.tick = p, 0
+	s.pressed = [2]game.Buttons{}
+}
 
 // step advances the series one tick: the picker picks, the intro and
 // result run out on their timers, and a round in play steps its game,
@@ -247,7 +253,6 @@ func (s *series) step() {
 		s.picking()
 	case Intro:
 		if s.tick >= introTicks {
-			s.pressed = [2]game.Buttons{}
 			s.setPhase(Play)
 		}
 	case Play:

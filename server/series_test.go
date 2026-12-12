@@ -495,3 +495,25 @@ func TestCPUPace(t *testing.T) {
 	checkCPUPace(t, "already there", ".........", 4, 4, 3*sec/2, 2*sec)
 	checkCPUPace(t, "walks corner to corner", "11.0.0...", 6, 2, 3*sec, 7*sec/2)
 }
+
+// checkStartPress has a person hold the given buttons (as the key that
+// starts a series is held) and then start a series, and checks that after
+// a tick the wall is still being picked from: the start press isn't a
+// pick.
+func checkStartPress(t *testing.T, name string, held game.Buttons) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
+		s.buttons(0, held)
+		s.start(host, game.Normal, "")
+		s.step()
+		if s.phase != Pick || s.chosen != -1 {
+			t.Errorf("phase %s, chosen %d; want pick, none", s.phase, s.chosen)
+		}
+	})
+}
+
+func TestStartPress(t *testing.T) {
+	checkStartPress(t, "space to start", game.A)
+	checkStartPress(t, "nothing held", 0)
+}
