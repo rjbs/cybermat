@@ -1,4 +1,4 @@
-# Duel Arcade
+# Cyber Laundromat
 
 Best-of-five duels between two players (or one and the CPU), each round a
 different minigame after an arcade or home-computer classic: first to win

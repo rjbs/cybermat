@@ -19,7 +19,7 @@ const KEYMAP = {
   Space: 'a', Enter: 'a', KeyZ: 'a',
   KeyX: 'b', ShiftLeft: 'b', ShiftRight: 'b',
 };
-const TITLE = 'Duel Arcade';
+const TITLE = 'Cyber Laundromat';
 // AFTERMATH is how long, in ms, a round's end plays out before its result
 // card appears.
 const AFTERMATH = 1600;
