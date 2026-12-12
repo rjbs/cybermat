@@ -21,21 +21,28 @@ address they can reach, since the link uses whatever address you opened.
 
 - `game/` — what a minigame is: a deterministic two-player simulation
   stepped at 60 Hz with each player's buttons, producing a view to draw and,
-  within its time limit, a result.  `game/gametest` has checks every
-  minigame should pass.
+  within its time limit, a result.  It may also have a setup, what holds
+  all round and is sent once a phase, and report events, one-off
+  happenings that the client sounds and marks.  `game/gametest` has checks
+  every minigame should pass.
 - `games/` — the minigames, one package each, and the list a series draws
   from.  `games/pong` is the simplest, and the model for the others.
   `games/transfer` adapts Circuit Duel, whose rules live in its `engine/`.
 - `games/transfer/engine/` — Circuit Duel's rules, wiring generation, and
   CPU player, after the transfer game in *Paradroid*.
 - `server/` — series against the CPU or between two players paired by
-  invite link.
+  invite link.  `series.go` has the rules of a series, apart from any
+  connection; `match.go` joins one to the players.
 - `web/` — the browser client, embedded in the binary.  `style.js` holds
-  the shared look; `games/` has one renderer per minigame.
+  the shared look; `games/` has one renderer per minigame.  `smoke.mjs`
+  replays recorded rounds through the renderers, as part of `go test` when
+  Node is installed.
 
 ## Adding a minigame
 
 Write a package under `games/` exporting a `game.Info`, with a CPU player
-and a test that calls `gametest.CheckRounds`; add a renderer in
-`web/games/` named for its key, drawing with `style.js`; and add it to
-`games.All`.
+and a test that calls `gametest.CheckRounds`.  Put what's fixed for the
+round, and any size or limit the renderer needs, in its setup, and report
+what happens as events; `games/pong` shows both.  Add a renderer in
+`web/games/` named for its key, drawing with `style.js` from the view and
+`frame.setup`, and add the game to `games.All`.
