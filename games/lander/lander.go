@@ -41,9 +41,9 @@ const (
 	FuelMax = 540
 
 	// A landing is safe only below these speeds and within this tilt.
-	SafeVX   = 0.4
-	SafeVY   = 0.5
-	SafeTilt = 10 * math.Pi / 180
+	SafeVX   = 0.6
+	SafeVY   = 0.8
+	SafeTilt = 15 * math.Pi / 180
 
 	PadW   = 72.0
 	StartY = 60.0
