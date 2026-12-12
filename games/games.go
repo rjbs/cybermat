@@ -4,6 +4,7 @@ package games
 import (
 	"cybermat/game"
 	"cybermat/games/combat"
+	"cybermat/games/cubes"
 	"cybermat/games/cycles"
 	"cybermat/games/frogger"
 	"cybermat/games/gorillas"
@@ -42,6 +43,7 @@ var All = []game.Info{
 	simon.Info,
 	virus.Info,
 	pests.Info,
+	cubes.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
