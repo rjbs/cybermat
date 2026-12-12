@@ -100,7 +100,6 @@ export function makeRenderer(canvas) {
             ctx.beginPath();
             ctx.roundRect(xm - 8, ry(top) - 8, 16, ry(bottom) - ry(top) + 16, 8);
             ctx.fill(); ctx.stroke();
-            text('&', xm, (ry(top) + ry(bottom)) / 2, { size: 13, weight: 700, color: on ? BG : TEXT });
             break;
           }
           case 'dead':
