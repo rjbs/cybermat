@@ -63,6 +63,7 @@ type Game struct {
 	Serve   int
 	serveTo int
 	result  game.Result
+	events  []game.Event // what happened in the last Step
 }
 
 func New(seed uint64) *Game {
@@ -96,6 +97,7 @@ func PadX(p int) float64 {
 }
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -122,9 +124,11 @@ func (g *Game) Step(in [2]game.Input) {
 	b.Y += b.VY
 	if b.Y < BallSize/2 {
 		b.Y, b.VY = BallSize-b.Y, -b.VY
+		g.event(game.Bounce, -1)
 	}
 	if b.Y > H-BallSize/2 {
 		b.Y, b.VY = 2*(H-BallSize/2)-b.Y, -b.VY
+		g.event(game.Bounce, -1)
 	}
 
 	// A paddle returns the ball if the ball crossed its face this tick
@@ -151,6 +155,7 @@ func (g *Game) Step(in [2]game.Input) {
 		}
 		b.VX, b.VY = dir*speed*math.Cos(angle), speed*math.Sin(angle)
 		b.X = face + dir*BallSize/2
+		g.event(game.Bounce, p)
 	}
 
 	switch {
@@ -165,6 +170,7 @@ func (g *Game) Step(in [2]game.Input) {
 }
 
 func (g *Game) point(scorer int) {
+	g.event(game.Score, scorer)
 	g.Score[scorer]++
 	if g.Score[scorer] >= PointsToWin {
 		g.result = game.Win(scorer)
@@ -172,6 +178,14 @@ func (g *Game) point(scorer int) {
 	}
 	g.reset(1 - scorer)
 }
+
+// event notes that something happened to or by player p, where the ball
+// is.
+func (g *Game) event(kind string, p int) {
+	g.events = append(g.events, game.Event{Kind: kind, Player: p, X: g.Ball.X, Y: g.Ball.Y})
+}
+
+func (g *Game) Events() []game.Event { return g.events }
 
 func lead(score [2]int) int {
 	if score[0] > score[1] {
@@ -181,6 +195,20 @@ func lead(score [2]int) int {
 }
 
 func (g *Game) Result() game.Result { return g.result }
+
+// setup is what the renderer draws by, all round.
+type setup struct {
+	W        float64 `json:"w"`
+	H        float64 `json:"h"`
+	PaddleW  float64 `json:"paddleW"`
+	PaddleH  float64 `json:"paddleH"`
+	Inset    float64 `json:"inset"`
+	BallSize float64 `json:"ballSize"`
+}
+
+func (g *Game) Setup() any {
+	return setup{W: W, H: H, PaddleW: PaddleW, PaddleH: PaddleH, Inset: PaddleInset, BallSize: BallSize}
+}
 
 type view struct {
 	Ball    Ball       `json:"ball"`

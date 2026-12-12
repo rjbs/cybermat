@@ -1,6 +1,8 @@
 package pong
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -33,6 +35,37 @@ func TestPoints(t *testing.T) {
 	afterServe(t, "right misses", 8, 0, away, 200, [2]int{1, 0})
 	afterServe(t, "both return, no point", 8, 0, mid, 400, [2]int{0, 0})
 	afterServe(t, "bounces off the wall, then missed", -8, 6, mid, 400, [2]int{0, 1})
+}
+
+// eventsAfterServe serves as afterServe does and runs until a point is
+// scored, and checks the events reported along the way, each written as
+// kind:player.
+func eventsAfterServe(t *testing.T, name string, vx, vy float64, pads [2]float64, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(1)
+		g.Serve = 0
+		g.Ball = Ball{X: W / 2, Y: H / 2, VX: vx, VY: vy}
+		g.Pads = pads
+		var got []string
+		for i := 0; i < 1000 && g.Score == [2]int{}; i++ {
+			g.Step([2]game.Input{})
+			for _, ev := range g.Events() {
+				got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	away := [2]float64{PaddleH / 2, PaddleH / 2}
+	high := [2]float64{H / 2, PaddleH / 2}
+	eventsAfterServe(t, "straight miss", -8, 0, away, []string{"score:1"})
+	eventsAfterServe(t, "returned, then missed", -8, 0, high, []string{"bounce:0", "score:0"})
+	eventsAfterServe(t, "off the wall, then missed", -6, 8, away, []string{"bounce:-1", "score:1"})
 }
 
 // checkArrival says where arrival predicts a ball reaches x.
