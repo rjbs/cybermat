@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/coder/websocket"
@@ -13,10 +14,15 @@ const writeTimeout = 2 * time.Second
 // peer is one browser's connection.  It reads client messages into in and
 // writes whatever is queued on out, until either side fails, at which point
 // its context is canceled.
+//
+// Messages are encoded as they're queued, not as they're written, because
+// a game's view may share memory with the game, which goes on changing
+// while a message waits to be written.  A message that can't be encoded ends the
+// connection, as one that can't be written does.
 type peer struct {
 	conn   *websocket.Conn
 	in     chan clientMsg
-	out    chan any
+	out    chan []byte
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -26,7 +32,7 @@ func startPeer(ctx context.Context, conn *websocket.Conn) *peer {
 	p := &peer{
 		conn:   conn,
 		in:     make(chan clientMsg, 32),
-		out:    make(chan any, 16),
+		out:    make(chan []byte, 16),
 		ctx:    ctx,
 		cancel: cancel,
 	}
@@ -58,7 +64,7 @@ func (p *peer) write() {
 		select {
 		case msg := <-p.out:
 			ctx, cancel := context.WithTimeout(p.ctx, writeTimeout)
-			err := wsjson.Write(ctx, p.conn, msg)
+			err := p.conn.Write(ctx, websocket.MessageText, msg)
 			cancel()
 			if err != nil {
 				return
@@ -71,8 +77,13 @@ func (p *peer) write() {
 
 // send queues a message that must arrive, such as a new round's layout.
 func (p *peer) send(msg any) {
+	b, err := json.Marshal(msg)
+	if err != nil {
+		p.cancel()
+		return
+	}
 	select {
-	case p.out <- msg:
+	case p.out <- b:
 	case <-p.ctx.Done():
 	}
 }
@@ -81,8 +92,13 @@ func (p *peer) send(msg any) {
 // as a state update that the next tick's will supersede, and says whether
 // it was queued.
 func (p *peer) offer(msg any) bool {
+	b, err := json.Marshal(msg)
+	if err != nil {
+		p.cancel()
+		return false
+	}
 	select {
-	case p.out <- msg:
+	case p.out <- b:
 		return true
 	default:
 		return false
