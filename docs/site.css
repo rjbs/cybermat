@@ -1,0 +1,287 @@
+/* The site wears the game's own look: web/style.js's palette, its grid,
+   its glow and its scanlines. */
+:root {
+  --bg: #0c0b16;
+  --grid: #171530;
+  --dim: #3a3558;
+  --mute: #8a83ad;
+  --ink: #d6d0f0;
+  --accent: #f2b35b;
+  --p0: #ff5ea8;
+  --p1: #3ccfe6;
+  --glass: #0c0b16;
+  --font: "Chakra Petch", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 17px/1.6 var(--font);
+  font-weight: 500;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Scanlines over everything, as in the game. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / .18) 0 1px, transparent 1px 3px);
+  z-index: 10;
+}
+
+a { color: var(--p1); }
+a:hover { text-shadow: 0 0 8px rgb(60 207 230 / .6); }
+
+h1, h2, h3 { margin: 0; letter-spacing: .12em; text-transform: uppercase; }
+h2 {
+  font-size: 22px;
+  color: var(--accent);
+  text-shadow: 0 0 10px rgb(242 179 91 / .5);
+  margin-bottom: 18px;
+}
+h3 { font-size: 16px; letter-spacing: .1em; }
+
+code, kbd {
+  font: inherit;
+  font-size: .92em;
+  color: var(--accent);
+  border: 1px solid var(--dim);
+  border-radius: 3px;
+  padding: 0 5px;
+}
+
+/* The top bar is the game's HUD strip. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 28px;
+  background: rgb(12 11 22 / .92);
+  border-bottom: 1px solid var(--dim);
+  backdrop-filter: blur(4px);
+}
+.mark {
+  color: var(--p0);
+  text-decoration: none;
+  font-weight: 700;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  text-shadow: 0 0 10px rgb(255 94 168 / .55);
+}
+.bar nav { display: flex; gap: 22px; flex-wrap: wrap; }
+.bar nav a {
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+.bar nav a:hover { color: var(--p1); }
+
+main { width: min(1120px, 100% - 40px); margin: 0 auto; }
+
+.band { padding: 56px 0 20px; }
+.sub { color: var(--mute); max-width: 70ch; margin: -6px 0 24px; }
+
+/* Hero */
+.hero {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 40px;
+  align-items: center;
+  min-height: 74vh;
+  padding: 40px 0;
+}
+.kicker {
+  color: var(--accent);
+  letter-spacing: .25em;
+  text-transform: uppercase;
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+.hero h1 {
+  font-size: clamp(48px, 8vw, 92px);
+  line-height: .95;
+  letter-spacing: .14em;
+  color: var(--p0);
+  text-shadow: 0 0 18px rgb(255 94 168 / .55), 0 0 2px rgb(255 94 168 / .9);
+}
+.lede { font-size: 19px; max-width: 34em; margin: 22px 0; }
+.lede b { color: var(--p1); font-weight: 600; }
+.cta { display: flex; gap: 14px; flex-wrap: wrap; }
+.button {
+  display: inline-block;
+  padding: 11px 20px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  font-size: 14px;
+}
+.button:hover { box-shadow: 0 0 14px rgb(214 208 240 / .35); text-shadow: none; }
+.button.p1 { color: var(--p1); border-color: var(--p1); box-shadow: 0 0 12px rgb(60 207 230 / .3); }
+.button.p1:hover { box-shadow: 0 0 20px rgb(60 207 230 / .55); }
+.coin {
+  margin-top: 30px;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  text-shadow: 0 0 10px rgb(242 179 91 / .6);
+  animation: blink 1.2s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* The machines, after web/wall.js: a cabinet, a control panel with a
+   lamp, and a round door with the game tumbling behind the glass. */
+.row-of-machines { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.machine {
+  --own: var(--dim);
+  --lamp: var(--accent);
+  position: relative;
+  width: 150px;
+  height: 168px;
+  background: var(--bg);
+  border: 1.5px solid var(--own);
+}
+.machine::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 30px;
+  border-top: 1px solid var(--dim);
+}
+.machine .lamp {
+  position: absolute;
+  top: 11px; right: 16px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--lamp);
+  box-shadow: 0 0 8px var(--lamp);
+}
+.machine.own0 { --own: var(--p0); --lamp: var(--p0); box-shadow: 0 0 14px rgb(255 94 168 / .35); }
+.machine.own1 { --own: var(--p1); --lamp: var(--p1); box-shadow: 0 0 14px rgb(60 207 230 / .35); }
+.door {
+  position: absolute;
+  left: 50%; top: 99px;
+  width: 100px; height: 100px;
+  margin: -50px 0 0 -50px;
+  border-radius: 50%;
+  background: var(--glass);
+  overflow: hidden;
+  border: 1px solid var(--own);
+  outline: 2px solid var(--own);
+  outline-offset: 8px;
+}
+.door img {
+  width: 100%;
+  height: 100%;
+  animation: tumble 9s linear infinite;
+}
+.machine:nth-child(2) .door img { animation-delay: -3s; }
+.machine:nth-child(3) .door img { animation-delay: -6s; }
+@keyframes tumble { to { transform: rotate(360deg); } }
+
+/* Screenshots sit in a bezel. */
+.screen { margin: 0; border: 1px solid var(--dim); box-shadow: 0 0 24px rgb(0 0 0 / .6); background: var(--bg); }
+.screen img { display: block; width: 100%; height: auto; }
+
+.split { display: grid; grid-template-columns: 1.4fr 1fr; gap: 36px; align-items: start; }
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.steps li { position: relative; padding: 0 0 22px 56px; counter-increment: step; }
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0; top: -2px;
+  width: 38px; height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--p0);
+  color: var(--p0);
+  font-weight: 700;
+  box-shadow: 0 0 10px rgb(255 94 168 / .35);
+}
+.steps li:nth-child(2)::before { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px rgb(242 179 91 / .35); }
+.steps li:nth-child(3)::before { border-color: var(--p1); color: var(--p1); box-shadow: 0 0 10px rgb(60 207 230 / .35); }
+.steps h3 { margin-bottom: 4px; }
+.steps p { margin: 0; color: var(--mute); }
+
+/* The game list */
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 28px; }
+.game p { margin: 6px 0 0; color: var(--mute); font-size: 15px; }
+.label { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.label h3 { color: var(--ink); }
+.label .after { margin: 0; color: var(--mute); font-size: 13px; letter-spacing: .06em; }
+.machine.mini {
+  flex: none;
+  width: 46px; height: 46px;
+  border: none;
+  background: none;
+}
+.machine.mini::before { display: none; }
+.machine.mini .door {
+  top: 50%;
+  width: 40px; height: 40px;
+  margin: -20px 0 0 -20px;
+  outline-offset: 3px;
+  outline-width: 1px;
+}
+.game:hover .machine.mini { --own: var(--p1); }
+.game:hover .screen { border-color: var(--p1); box-shadow: 0 0 18px rgb(60 207 230 / .25); }
+
+/* Features */
+.cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+.cards li { border: 1px solid var(--dim); padding: 18px 20px; background: rgb(12 11 22 / .7); }
+.cards h3 { color: var(--p1); margin-bottom: 8px; }
+.cards p { margin: 0; color: var(--mute); font-size: 15px; }
+.cards em { color: var(--ink); font-style: normal; }
+
+.terminal {
+  margin: 0 0 18px;
+  padding: 18px 22px;
+  background: #07060e;
+  border: 1px solid var(--dim);
+  color: var(--ink);
+  font: 15px/1.7 var(--font);
+  overflow-x: auto;
+}
+.terminal .prompt { color: var(--p0); }
+.terminal .dim { color: var(--mute); }
+
+footer {
+  margin-top: 60px;
+  padding: 28px 20px 40px;
+  border-top: 1px solid var(--dim);
+  text-align: center;
+  color: var(--mute);
+  font-size: 14px;
+}
+footer p { margin: 6px 0; }
+
+@media (max-width: 820px) {
+  .hero, .split { grid-template-columns: 1fr; }
+  .hero { min-height: 0; }
+  .bar { padding: 12px 16px; }
+  .bar nav { gap: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .door img, .coin { animation: none; }
+  html { scroll-behavior: auto; }
+}

@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Draws the website's screenshots; see shots.mjs.",
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.0"
+  }
+}

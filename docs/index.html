@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyber Laundromat</title>
+<meta name="description" content="Two-player duels across 21 minigames after arcade and home-computer classics, played on a wall of nine washing machines.">
+<meta property="og:title" content="Cyber Laundromat">
+<meta property="og:description" content="Nine machines. Win a game to claim its machine. Three in a row takes the wall.">
+<meta property="og:image" content="shots/wall.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="bar">
+  <a class="mark" href="#top">Cyber Laundromat</a>
+  <nav>
+    <a href="#wall">The wall</a>
+    <a href="#games">Machines</a>
+    <a href="#play">Play</a>
+    <a href="https://github.com/rjbs/cybermat">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="hero-text">
+    <p class="kicker">Open 24 hours &middot; two players &middot; no coin needed</p>
+    <h1>Cyber<br>Laundromat</h1>
+    <p class="lede">
+      Twenty-one duels after the arcade and home-computer classics, each one
+      tumbling behind the glass of a washing machine. Pick a machine. Win its
+      game. Claim it. <b>Three in a row takes the wall.</b>
+    </p>
+    <p class="cta">
+      <a class="button p1" href="#play">Load the machines</a>
+      <a class="button" href="https://github.com/rjbs/cybermat">Source on GitHub</a>
+    </p>
+    <p class="coin" aria-hidden="true">Insert coin</p>
+  </div>
+  <div class="row-of-machines" aria-hidden="true">
+    <div class="machine own0"><i class="lamp"></i><div class="door"><img src="shots/icon-cubes-0.png" alt=""></div></div>
+    <div class="machine"><i class="lamp"></i><div class="door"><img src="shots/icon-lander.png" alt=""></div></div>
+    <div class="machine own1"><i class="lamp"></i><div class="door"><img src="shots/icon-joust-1.png" alt=""></div></div>
+  </div>
+</section>
+
+<section id="wall" class="band">
+  <h2>The wall</h2>
+  <div class="split">
+    <figure class="screen">
+      <img src="shots/wall.webp" width="960" height="640"
+           alt="The machine wall: nine washing machines in a three by three grid, each with a game's icon behind its glass. Some glow pink, some cyan; a pink bracket marks the one being picked.">
+    </figure>
+    <ol class="steps">
+      <li>
+        <h3>Pick</h3>
+        <p>Nine machines, each running a game. Whoever lost the last round picks
+        the next machine, so you're always choosing your ground, or keeping
+        your rival off theirs. Against the CPU, you pick first.</p>
+      </li>
+      <li>
+        <h3>Play</h3>
+        <p>Both of you play the machine's game, head to head, in about half a
+        minute. Every round opens with its goal and its controls, so a
+        stranger can walk up and play.</p>
+      </li>
+      <li>
+        <h3>Claim</h3>
+        <p>Win, and the machine lights up in your color. Three in a row &mdash;
+        across, down or corner to corner &mdash; takes the wall. Fill it without
+        a line, and the most machines wins. Draws leave the machine open.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section id="games" class="band">
+  <h2>The machines</h2>
+  <p class="sub">Each one keeps its original's mechanics, and wears the laundromat's
+  own look. Arrows, a main button and a second: that's every control there is.</p>
+  <div class="games" id="game-list"></div>
+</section>
+
+<section class="band features">
+  <h2>Also on the premises</h2>
+  <ul class="cards">
+    <li><h3>Staff on every shift</h3>
+      <p>Play the CPU at three skills. It answers to SPIN-9, SUDZ-80, LINT-X
+      or one of their colleagues, and it picks its machines where you can
+      watch it think.</p></li>
+    <li><h3>Bring a friend</h3>
+      <p>Click <em>Play a friend</em> and send the link. The server runs every
+      game, so the browsers only show and tell: no one plays a different
+      round from anyone else.</p></li>
+    <li><h3>Attract mode</h3>
+      <p>Leave it alone on the title and it plays itself, CPU against CPU,
+      silent, until someone walks up. Run it on a spare screen. We won't
+      ask for a quarter.</p></li>
+    <li><h3>Full screen</h3>
+      <p>Press <kbd>F</kbd> and the board takes the whole display, sharp at
+      any size. <kbd>M</kbd> mutes the synthesized sound.</p></li>
+  </ul>
+</section>
+
+<section id="play" class="band">
+  <h2>Load the machines</h2>
+  <p class="sub">Cyber Laundromat is a small Go server; your browser is the cabinet.
+  You'll need <a href="https://go.dev/dl/">Go</a>.</p>
+  <pre class="terminal"><span class="prompt">$</span> git clone https://github.com/rjbs/cybermat
+<span class="prompt">$</span> cd cybermat
+<span class="prompt">$</span> go run ./cmd/cybermat
+<span class="dim">level=INFO msg=listening url=http://localhost:8080/</span></pre>
+  <p class="sub">Then open <code>http://localhost:8080/</code> and press Space. To play
+  someone on another machine, run it with <code>-addr :8080</code>.
+  <code>-list</code> names the games, and <code>-skip</code> takes any out of
+  service.</p>
+</section>
+
+</main>
+
+<footer>
+  <p>Cyber Laundromat is an homage. Its games are named and drawn anew, and the
+  games that inspired them belong to their makers.</p>
+  <p><a href="https://github.com/rjbs/cybermat">github.com/rjbs/cybermat</a></p>
+</footer>
+
+<script>
+// GAMES are the machines, in the order shown: key, name, original, and a
+// line on how it plays.  Screenshots and icons are drawn by
+// tools/shots from real CPU rounds.
+const GAMES = [
+  ['transfer', 'Circuit Duel', 'the Paradroid transfer game', 'Fire pulses down your wiring to light the central column in your color. Watch for forks, latches and the inverter that gives a cell away.'],
+  ['pong', 'Volley', 'Pong', 'Two paddles, one ball, and an edge each to defend.'],
+  ['cycles', 'Lightline', 'light-cycle duels', 'Ride, leave a wall of light behind you, and outlast. The arena closes in.'],
+  ['combat', 'Tank Duel', 'Combat', 'Tanks in a maze, shells that rebound off the walls.'],
+  ['lander', 'Touchdown', 'Lunar Lander', 'Same fuel, same ground. First down on the pad, upright and slow, wins.'],
+  ['frogger', 'Crossing', 'Frogger', 'Traffic, then the river. First to the far bank.'],
+  ['stack', 'Stackdown', 'the falling-block puzzle', 'Clear lines on your own well, and send junk rising into theirs.'],
+  ['gorillas', 'Skyline', 'Gorillas', 'Angle, power and the wind, rooftop to rooftop.'],
+  ['gunfight', 'Showdown', 'Gun Fight', 'An old-west draw across cover that crumbles. Shots glance off the edges.'],
+  ['joust', 'Updraft', 'Joust', 'Flap for height. When lances meet, the higher one wins.'],
+  ['spacewar', 'Gravity Well', 'Spacewar!', 'Two ships, little fuel, and a star that pulls on both.'],
+  ['pipes', 'Coolant', 'Pipe Dream', 'Lay pipe from the same queue of pieces before the coolant starts to flow.'],
+  ['jezz', 'Partition', 'JezzBall', 'Build walls around bouncing balls. First to fence off three quarters of the box.'],
+  ['inertia', 'Momentum', 'Inertia', 'Slide until something stops you, gathering gems and missing mines.'],
+  ['memory', 'Recall', 'the card-matching game', 'Find the pairs. Every miss costs time while the cards turn back.'],
+  ['simon', 'Echo', 'Simon', 'Hear the tune, play it back. It grows one note each time.'],
+  ['virus', 'Antivirus', 'Dr. Mario', 'Clear the viruses with two-color capsules. Combos send junk across.'],
+  ['pests', 'Pest Control', 'Mario Bros.', 'Bump the ledge from below to flip a pest, then kick it away. Bump your rival, too.'],
+  ['cubes', 'Ziggurat', 'Q*bert', 'Hop the pyramid and paint the cubes your color. Mind the chaser.'],
+  ['net', 'Patchbay', 'Net', 'Turn the tiles until every one is wired to the hub.'],
+  ['lanes', 'Gridlock', 'Car Wars', 'Opposite directions, shared dots, lane changes only at the gaps. Brake before a head-on.'],
+];
+
+const list = document.getElementById('game-list');
+for (const [key, name, after, line] of GAMES) {
+  const card = document.createElement('article');
+  card.className = 'game';
+  card.innerHTML = `
+    <figure class="screen"><img loading="lazy" src="shots/${key}.webp" width="960" height="640"
+      alt="${name}, mid-round"></figure>
+    <div class="label">
+      <div class="machine mini" aria-hidden="true"><div class="door"><img src="shots/icon-${key}.png" alt=""></div></div>
+      <div><h3>${name}</h3><p class="after">after ${after}</p></div>
+    </div>
+    <p>${line}</p>`;
+  list.append(card);
+}
+</script>
+</body>
+</html>

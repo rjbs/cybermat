@@ -67,3 +67,17 @@ round, and any size or limit the renderer needs, in its setup, and report
 what happens as events; `games/pong` shows both.  Add a renderer in
 `web/games/` named for its key, drawing with `style.js` from the view and
 `frame.setup`, and add the game to `games.All`.
+
+## The website
+
+`docs/` is the game's website, served by GitHub Pages from this branch.
+Its screenshots and icons are drawn from real CPU rounds by the games' own
+renderers.  To draw them again, after changing a game or its look:
+
+    go run ./tools/shots/record /tmp/rounds
+    (cd tools/shots && npm install)
+    FONTS=/path/to/chakra-petch node tools/shots/shots.mjs /tmp/rounds docs/shots
+
+`FONTS` is optional: a directory with the Chakra Petch TTFs, so the text
+in the screenshots is set as it is in the browser.  `shots.mjs` says how to
+choose a better moment of a round for a game's screenshot.
