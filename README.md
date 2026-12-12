@@ -13,7 +13,7 @@ they're sent.
     go test ./...
 
 Left alone on the title screen for twenty seconds, it plays an attract-mode
-demo of CPU against CPU, silent, until a key is pressed.
+demo of CPU against CPU, silent, until a key is pressed (no coin needed).
 
 To play someone else, click *Play a friend* and send them the link it shows.
 The server listens only on localhost by default; for a friend on another

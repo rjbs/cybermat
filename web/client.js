@@ -257,16 +257,14 @@ function idleCheck() {
   send({ type: 'attract' });
 }
 
-// drawDemo marks a demo as one: a band along the bottom with the title and
-// a blinking call to press a key.
+// drawDemo marks a demo as one, in the strip the HUD would take, which a
+// demo has no use for: the title and a blinking call to insert a coin.
+// The play area below is left whole.
 function drawDemo() {
-  const y = H - 46;
-  ctx.fillStyle = 'rgba(8, 7, 16, 0.82)';
-  ctx.fillRect(0, y - 24, W, 48);
-  stroke(ctx, [[0, y - 24], [W, y - 24]], DIM, { width: 1, blur: 0 });
+  const y = HUD / 2;
   text(ctx, TITLE.toUpperCase(), 32, y, { align: 'left', size: 18, weight: 700, color: PLAYER[0], blur: 8, spacing: 6 });
   if (Math.floor(performance.now() / 600) % 2 === 0) {
-    text(ctx, 'PRESS ANY KEY', W - 32, y, { align: 'right', size: 18, weight: 700, color: ACCENT, blur: 8, spacing: 4 });
+    text(ctx, 'INSERT COIN', W - 32, y, { align: 'right', size: 18, weight: 700, color: ACCENT, blur: 8, spacing: 4 });
   }
 }
 
@@ -328,6 +326,7 @@ function drawHud(st) {
   ctx.fillRect(0, 0, W, HUD);
   stroke(ctx, [[0, HUD - 0.5], [W, HUD - 0.5]], DIM, { width: 1, blur: 0 });
 
+  if (st.demo) return drawDemo();
   text(ctx, seats().names[0], 24, 20, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 2 });
   text(ctx, seats().names[1], W - 24, 20, { align: 'right', color: PLAYER[1], size: 16, weight: 700, spacing: 2 });
   pips(24, 0, 1);
@@ -427,7 +426,6 @@ function frame() {
     if (st.phase === 'result' && !settling) drawResult(st);
     if (st.phase === 'over') drawOver(st);
     if (view.notice && !live && !st.demo) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
-    if (st.demo) drawDemo();
   }
   idleCheck();
   scanlines(ctx, W, H);
