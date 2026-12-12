@@ -2,8 +2,9 @@
 // windows are scenery only, lit by a hash of where they are so they hold
 // still from frame to frame.
 
-import { PLAYER, INK, DIM, MUTE, BG, ACCENT, stroke, box, circle, solid, text } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, BG, ACCENT, stroke, box, circle, solid, text, explosion } from '../style.js';
 
+const BOOM_MS = 1300; // how long a hit thrower's explosion takes to play out
 const MAX_POWER = 16, POWER_SCALE = 4;
 const HAND_RISE = 20, HIT_RADIUS = 20;
 const BLAST_TIME = 24, CRATER = 16;
@@ -121,10 +122,14 @@ export function draw(ctx, v, f) {
     const dir = p ? -1 : 1;
     const a = t.angle * Math.PI / 180;
     const aim = [dir * Math.cos(a), -Math.sin(a)];
+    // A hit thrower goes up in a burst timed from the round's end, and
+    // fades out as it does.
+    const boom = v.hit[p] ? (f.after == null ? 1 : f.after / BOOM_MS) : 0;
     ctx.save();
-    if (v.hit[p]) ctx.globalAlpha = 0.3;
+    if (v.hit[p]) ctx.globalAlpha *= Math.max(0, 1 - boom * 1.6);
     figure(ctx, t, dir, PLAYER[p], aim);
     ctx.restore();
+    if (v.hit[p]) explosion(ctx, t.x, t.y - 12, boom, PLAYER[p], { size: 130, shards: 22 });
     if (v.done) return;
 
     const hx = t.x + dir * 6, hy = t.y - HAND_RISE;
@@ -139,8 +144,9 @@ export function draw(ctx, v, f) {
   for (const s of v.shots) circle(ctx, s.x, s.y, 4, ACCENT, { fill: 1, blur: 14 });
 
   for (const b of v.blasts) {
-    // A winning blast is the round's last frame, so it holds half grown.
-    const k = v.done && b.hit ? 0.5 : Math.min(1, b.age / BLAST_TIME);
+    // A hit's own burst is drawn over the thrower it hit.
+    if (v.done && b.hit) continue;
+    const k = Math.min(1, b.age / BLAST_TIME);
     const reach = b.hit ? HIT_RADIUS * 2.2 : CRATER * 1.4;
     ctx.save();
     ctx.globalAlpha = 1 - k;

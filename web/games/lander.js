@@ -1,8 +1,9 @@
 // Touchdown: draws the lander view.  Units match the play area; each
 // player's half arrives already placed, player 1's mirrored to the right.
 
-import { PLAYER, INK, DIM, MUTE, ACCENT, stroke, solid, text } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, ACCENT, stroke, solid, text, explosion } from '../style.js';
 
+const BOOM_MS = 1300; // how long a crash's explosion takes to play out
 const FOOT = 12;   // feet below the lander's center
 const SCALE = 20;  // readout units per play-area unit per tick
 const PANEL = 140; // the width of each instrument panel
@@ -21,7 +22,7 @@ export function draw(ctx, v, f) {
   stroke(ctx, [[w / 2, 0], [w / 2, h]], DIM, { dash: [10, 14], blur: 0 });
   for (let p = 0; p < 2; p++) {
     ground(ctx, v.terrain[p], v.pads[p], f.t);
-    lander(ctx, v.landers[p], p, f.t);
+    lander(ctx, v.landers[p], p, f.t, f.after);
     readout(ctx, v, p, p === 0 ? 16 : w - 16 - PANEL);
   }
 }
@@ -36,10 +37,15 @@ function ground(ctx, terrain, pad, t) {
   }
 }
 
-function lander(ctx, l, p, t) {
+// after is how long ago, in ms, the round ended, or null while it runs.
+function lander(ctx, l, p, t, after) {
   const color = PLAYER[p];
   if (l.crashed) {
-    wreck(ctx, l, color);
+    // A crash ends the round, so the time since is the explosion's clock;
+    // with none to go by, show only the settled wreck.
+    const k = after == null ? 1 : after / BOOM_MS;
+    wreck(ctx, l, color, k);
+    explosion(ctx, l.x, l.y, k, color, { size: 110, shards: 20 });
     return;
   }
   ctx.save();
@@ -57,11 +63,13 @@ function lander(ctx, l, p, t) {
   if (l.landed) text(ctx, 'LANDED', l.x, l.y - 30, { size: 13, color, spacing: 3, blur: 6 });
 }
 
-// wreck scatters the lander's parts where it came down.
-function wreck(ctx, l, color) {
+// wreck scatters the lander's parts where it came down, flung outward as
+// the explosion runs (k from 0 to 1) and then lying still.
+function wreck(ctx, l, color, k) {
+  const spread = 0.3 + 1.7 * (1 - (1 - Math.min(1, k)) ** 2);
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4 + l.x * 0.01;
-    const r0 = 4 + (i % 3) * 5, r1 = r0 + 6 + (i % 4) * 3;
+    const r0 = (4 + (i % 3) * 5) * spread, r1 = r0 + 6 + (i % 4) * 3;
     const seg = [[l.x + Math.cos(a) * r0, l.y + Math.sin(a) * r0 * 0.6],
       [l.x + Math.cos(a + 0.5) * r1, l.y + Math.sin(a + 0.5) * r1 * 0.6]];
     stroke(ctx, seg, i % 3 ? color : ACCENT, { width: 1.5, blur: 8 });
