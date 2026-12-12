@@ -1,7 +1,7 @@
 // Lightline: draws the cycles view.  Positions come in grid cells, each
 // CELL units square in the play area.
 
-import { PLAYER, INK, DIM, ACCENT, stroke, solid, box, circle } from '../style.js';
+import { PLAYER, INK, DIM, ACCENT, stroke, solid, box, circle, explosion, boom } from '../style.js';
 
 const CELL = 10;
 const at = c => c * CELL + CELL / 2;
@@ -44,6 +44,7 @@ export function draw(ctx, v, f) {
     if (v.dead[p]) {
       circle(ctx, at(x), at(y), 14, PLAYER[p], { blur: 12 });
       circle(ctx, at(x), at(y), 6, ACCENT, { blur: 8 });
+      if (f.after != null) explosion(ctx, at(x), at(y), boom(f), PLAYER[p], { size: 110, shards: 20 });
       return;
     }
     solid(ctx, at(x) - 5, at(y) - 5, 10, 10, PLAYER[p], { blur: 14 });

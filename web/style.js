@@ -153,3 +153,10 @@ export function explosion(ctx, x, y, k, color, { size = 70, shards = 16 } = {}) 
   }
   ctx.restore();
 }
+
+// boom is how far through its explosion a loss is, 0 to 1, timed from the
+// end of the round (frame.after); 1, all over, if the round hasn't ended
+// or the time isn't known.
+export function boom(f, ms = 1300) {
+  return f.after == null ? 1 : f.after / ms;
+}

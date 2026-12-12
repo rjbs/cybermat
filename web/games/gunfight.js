@@ -1,6 +1,6 @@
 // Showdown: draws the gunfight view.  Arena units match the play area.
 
-import { PLAYER, INK, DIM, ACCENT, stroke, solid, box, text } from '../style.js';
+import { PLAYER, INK, DIM, ACCENT, stroke, solid, box, text, explosion, boom } from '../style.js';
 
 const THIRD = 320, CELL = 20, BODY_W = 24, BARREL = 22, MAGAZINE = 6, RELOAD = 90;
 const SLANT = Math.PI / 6;
@@ -27,6 +27,7 @@ export function draw(ctx, v, f) {
   v.men.forEach((m, p) => {
     drawMan(ctx, m, p, v.down[p]);
     drawPips(ctx, m, p, w, h);
+    if (v.down[p] && f.after != null) explosion(ctx, m.x, m.y, boom(f), PLAYER[p], { size: 100, shards: 18 });
   });
 }
 

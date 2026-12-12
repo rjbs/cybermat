@@ -1,6 +1,6 @@
 // Tank Duel: draws the combat view.  Arena units match the play area.
 
-import { PLAYER, DIM, ACCENT, stroke, box, circle, text } from '../style.js';
+import { PLAYER, DIM, ACCENT, stroke, box, circle, text, explosion, boom } from '../style.js';
 
 const WALL = 16, HEADINGS = 16, SHELL = 3;
 
@@ -24,7 +24,16 @@ export function draw(ctx, v, f) {
   text(ctx, `${v.score[1]}`, w / 2 + 70, 60, { size: 56, weight: 700, color: PLAYER[1], blur: 6 });
   if (v.suddenDeath) text(ctx, 'NEXT HIT WINS', w / 2, h - 34, { size: 14, color: ACCENT, spacing: 3 });
 
-  v.tanks.forEach((t, p) => tank(ctx, t, PLAYER[p], f.t));
+  v.tanks.forEach((t, p) => {
+    // The hit that ends the round leaves its target spinning: blow it up,
+    // the tank fading as the burst spreads.
+    const k = f.after != null && t.spin > 0 ? boom(f) : 0;
+    ctx.save();
+    ctx.globalAlpha *= Math.max(0, 1 - k * 1.6);
+    tank(ctx, t, PLAYER[p], f.t);
+    ctx.restore();
+    if (k > 0) explosion(ctx, t.x, t.y, k, PLAYER[p], { size: 110, shards: 20 });
+  });
   v.shells.forEach((s, p) => { if (s) circle(ctx, s.x, s.y, SHELL, PLAYER[p], { fill: 1, blur: 12 }); });
 }
 
@@ -33,7 +42,7 @@ function tank(ctx, t, color, now) {
   ctx.save();
   if (t.spin > 0) {
     circle(ctx, t.x, t.y, 22, color, { width: 1, blur: 4 });
-    ctx.globalAlpha = Math.floor(now / 70) % 2 ? 0.35 : 1;
+    ctx.globalAlpha *= Math.floor(now / 70) % 2 ? 0.35 : 1;
   }
   ctx.translate(t.x, t.y);
   ctx.rotate(t.h * 2 * Math.PI / HEADINGS);
