@@ -446,3 +446,52 @@ func alternate(first, second game.Info) game.Info {
 	}
 	return info
 }
+
+// checkFirstPick starts a series, against the CPU or between two people,
+// with each of several seeds, and checks who picks first: always the
+// person against the CPU, and either player between two people.
+func checkFirstPick(t *testing.T, name string, vsCPU bool, want []int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		seen := map[int]bool{}
+		for seed := range uint64(20) {
+			s := newSeries([]game.Info{stub("a", 10, 0, 100)}, rand.New(rand.NewPCG(seed, 2)), vsCPU)
+			s.start(host, game.Normal, "")
+			seen[s.picker] = true
+		}
+		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
+			t.Errorf("first pickers %v, want %v", got, want)
+		}
+	})
+}
+
+func TestFirstPick(t *testing.T) {
+	checkFirstPick(t, "the person, against the CPU", true, []int{0})
+	checkFirstPick(t, "either, between people", false, []int{0, 1})
+}
+
+// checkCPUPace sets the CPU picking on wall (as owners gives it), from
+// machine `from`, and checks which machine it picks and that it takes
+// between minTicks and maxTicks to do it.
+func checkCPUPace(t *testing.T, name, wall string, from, want, minTicks, maxTicks int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
+		s.start(host, game.Normal, "")
+		s.wall, s.picker, s.cursor = owners(wall), 1, from
+		n := 0
+		for s.phase == Pick && n < pickTicks {
+			s.step()
+			n++
+		}
+		if s.chosen != want || n < minTicks || n > maxTicks {
+			t.Errorf("picked %d after %d ticks; want %d after %d to %d", s.chosen, n, want, minTicks, maxTicks)
+		}
+	})
+}
+
+func TestCPUPace(t *testing.T) {
+	sec := game.TickHz
+	checkCPUPace(t, "already there", ".........", 4, 4, 3*sec/2, 2*sec)
+	checkCPUPace(t, "walks corner to corner", "11.0.0...", 6, 2, 3*sec, 7*sec/2)
+}

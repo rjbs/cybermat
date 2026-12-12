@@ -22,7 +22,7 @@ const (
 const (
 	host        = 0                // the player whose settings are used
 	machines    = 9                // the wall is 3×3
-	pickTicks   = game.TickHz * 12 // how long a pick may take before it's made for you
+	pickTicks   = game.TickHz * 30 // how long a pick may take before it's made for you
 	introTicks  = game.TickHz * 5 / 2
 	resultTicks = game.TickHz * 4  // the first 1.6 s show the game ending, before the card
 	demoTicks   = game.TickHz * 20 // the longest a demo round may run
@@ -76,9 +76,12 @@ type series struct {
 
 	wall   [machines]machine
 	picker int // who picks the next machine
-	cursor int // the machine the picker is pointing at
-	chosen int // the machine being played, or -1
-	line   []int
+	// cpuGoal is the machine the CPU means to pick, and cpuAt the tick its
+	// cursor reached it, while it's the CPU's pick.
+	cpuGoal, cpuAt int
+	cursor         int // the machine the picker is pointing at
+	chosen         int // the machine being played, or -1
+	line           []int
 
 	info *game.Info
 	g    game.Game
@@ -118,7 +121,12 @@ func (s *series) start(p, skill int, only string) bool {
 	for i := range s.wall {
 		s.wall[i] = machine{Key: s.draw().Key, Owner: -1}
 	}
-	s.picker = s.rng.IntN(2)
+	// Against the CPU, the person picks first; between two people, it's
+	// drawn.
+	s.picker = 0
+	if !s.vsCPU {
+		s.picker = s.rng.IntN(2)
+	}
 	s.cursor = machines / 2
 	s.setPhase(Pick)
 	return true
@@ -258,12 +266,7 @@ func (s *series) step() {
 func (s *series) picking() {
 	p := s.picker
 	if s.vsCPU && p == 1 {
-		switch s.tick {
-		case cpuLookTicks:
-			s.cursor = s.cpuPick()
-		case cpuLookTicks * 2:
-			s.choose(s.cursor)
-		}
+		s.cpuPicking()
 		return
 	}
 	pr := s.pressed[p]
@@ -288,9 +291,41 @@ func (s *series) picking() {
 	}
 }
 
-// cpuLookTicks is how long the CPU looks at the wall before pointing, and
-// then again before picking, so that its pick can be seen.
-const cpuLookTicks = game.TickHz * 3 / 4
+// The CPU picks at a pace a person can follow: it looks at the wall for
+// cpuLookTicks, walks its cursor to the machine it wants one step every
+// cpuStepTicks, and then waits cpuDwellTicks before picking it.
+const (
+	cpuLookTicks  = game.TickHz
+	cpuStepTicks  = game.TickHz / 3
+	cpuDwellTicks = game.TickHz * 3 / 4
+)
+
+func (s *series) cpuPicking() {
+	switch t := s.tick; {
+	case t < cpuLookTicks:
+	case t == cpuLookTicks:
+		s.cpuGoal, s.cpuAt = s.cpuPick(), -1
+	case s.cursor != s.cpuGoal:
+		if (t-cpuLookTicks)%cpuStepTicks == 0 {
+			r, c, gr, gc := s.cursor/3, s.cursor%3, s.cpuGoal/3, s.cpuGoal%3
+			switch {
+			case r < gr:
+				r++
+			case r > gr:
+				r--
+			case c < gc:
+				c++
+			default:
+				c--
+			}
+			s.cursor = r*3 + c
+		}
+	case s.cpuAt < 0:
+		s.cpuAt = t
+	case t-s.cpuAt >= cpuDwellTicks:
+		s.choose(s.cursor)
+	}
+}
 
 func (s *series) choose(i int) {
 	s.chosen, s.cursor = i, i
