@@ -1,11 +1,12 @@
-# Circuit duel
+# Duel Arcade
 
-A real-time circuit-board duel, after the transfer game in *Paradroid*.  Two
-sides fire pulses down their own wiring to paint a center column of cells;
-whoever holds more cells when time runs out wins.
+Best-of-five duels between two players (or one and the CPU), each round a
+different minigame after an arcade or home-computer classic: first to win
+three takes the series.  The games keep their originals' mechanics but share
+one look of their own.
 
-The Go server runs the game; browsers send intents and draw what they're
-sent.
+The Go server runs every game; browsers send button states and draw what
+they're sent.
 
     go run ./cmd/circuitduel            # then open http://localhost:8080/
     go run ./cmd/circuitduel -dev web   # serve web/ from disk while editing it
@@ -18,9 +19,23 @@ address they can reach, since the link uses whatever address you opened.
 
 ## Layout
 
-- `engine/` — the rules, wiring generation, and CPU player.  Deterministic
-  from a seed plus the commands given each tick.
-- `server/` — matches against the CPU or between two players paired by
-  invite link, ticking at 30 Hz.
-- `web/` — the browser client, embedded in the binary.  It predicts only its
-  own cursor; everything else comes from the server.
+- `game/` — what a minigame is: a deterministic two-player simulation
+  stepped at 60 Hz with each player's buttons, producing a view to draw and,
+  within its time limit, a result.  `game/gametest` has checks every
+  minigame should pass.
+- `games/` — the minigames, one package each, and the list a series draws
+  from.  `games/pong` is the simplest, and the model for the others.
+  `games/transfer` adapts Circuit Duel, whose rules live in `engine/`.
+- `engine/` — Circuit Duel's rules, wiring generation, and CPU player, after
+  the transfer game in *Paradroid*.
+- `server/` — series against the CPU or between two players paired by
+  invite link.
+- `web/` — the browser client, embedded in the binary.  `style.js` holds
+  the shared look; `games/` has one renderer per minigame.
+
+## Adding a minigame
+
+Write a package under `games/` exporting a `game.Info`, with a CPU player
+and a test that calls `gametest.CheckRounds`; add a renderer in
+`web/games/` named for its key, drawing with `style.js`; and add it to
+`games.All`.
