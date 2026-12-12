@@ -75,12 +75,21 @@ export function makeRenderer(canvas) {
     const toward = s === 0 ? 1 : -1;
     const power = state.sides[s].power;
     const mask = (b, r) => power[b][r];
+    const deadEnd = (x, y, m) => {
+      const color = strokeColor(m, s);
+      triangle(x, y, -toward, BG, color === DIM ? TEXT : color);
+    };
 
     layouts[s].stages.forEach((els, b) => {
       const x0 = bx(b), x1 = bx(b + 1), xm = (x0 + x1) / 2;
       for (const el of els) {
         for (const r of el.from) path([[x0, ry(r)], [xm, ry(r)]], mask(b, r), s);
         for (const r of el.to)   path([[xm, ry(r)], [x1, ry(r)]], mask(b + 1, r), s);
+        for (const r of el.stubs ?? []) {
+          const xd = xm - toward * 22;
+          path([[x0, ry(r)], [xd, ry(r)]], mask(b, r), s);
+          deadEnd(xd, ry(r), mask(b, r));
+        }
 
         const rows = [...el.from, ...el.to];
         const top = Math.min(...rows), bottom = Math.max(...rows);
@@ -103,7 +112,7 @@ export function makeRenderer(canvas) {
             break;
           }
           case 'dead':
-            triangle(xm, ry(r), -toward, BG, strokeColor(mask(b, r), s) === DIM ? TEXT : strokeColor(mask(b, r), s));
+            deadEnd(xm, ry(r), mask(b, r));
             break;
           case 'latch': {
             const on = mask(b + 1, r);

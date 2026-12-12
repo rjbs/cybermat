@@ -29,10 +29,11 @@ func TestTransfer(t *testing.T) {
 	checkTransfer(t, "unpowered wire", WireAt(2), nil, nil)
 	checkTransfer(t, "inverter", InvertAt(2), map[int]Power{2: Own}, map[int]Power{2: Theirs})
 	checkTransfer(t, "dead end", DeadAt(2), map[int]Power{2: Own}, nil)
-	checkTransfer(t, "fork", ForkAt(2, 3), map[int]Power{3: Own}, map[int]Power{2: Own, 3: Own})
-	checkTransfer(t, "fork ignores other row", ForkAt(2, 3), map[int]Power{2: Own}, nil)
-	checkTransfer(t, "and, both inputs", AndAt(2, 3), map[int]Power{2: Own, 3: Own}, map[int]Power{3: Own})
-	checkTransfer(t, "and, one input", AndAt(2, 3), map[int]Power{2: Own}, nil)
+	checkTransfer(t, "fork", ForkAt(3), map[int]Power{3: Own}, map[int]Power{2: Own, 4: Own})
+	checkTransfer(t, "fork ignores its stubs", ForkAt(3, 2, 4), map[int]Power{2: Own, 4: Own}, nil)
+	checkTransfer(t, "and, both inputs", AndAt(3), map[int]Power{2: Own, 4: Own}, map[int]Power{3: Own})
+	checkTransfer(t, "and, one input", AndAt(3), map[int]Power{2: Own}, nil)
+	checkTransfer(t, "and, middle stub", AndAt(3, 3), map[int]Power{2: Own, 3: Own}, nil)
 }
 
 func TestLatchStaysOn(t *testing.T) {
@@ -61,7 +62,7 @@ func straight() [][]Element {
 func replaced(el Element) [][]Element {
 	stages := straight()
 	occupied := map[int]bool{}
-	for _, r := range append(append([]int{}, el.From...), el.To...) {
+	for _, r := range append(append(append([]int{}, el.From...), el.To...), el.Stubs...) {
 		occupied[r] = true
 	}
 	var first []Element
@@ -127,9 +128,9 @@ func TestRounds(t *testing.T) {
 		[]shot{{0, 3, 0}, {1, 3, 150}}, 250, "111111111111")
 
 	afterShots(t, "and gate, one input", replaced(AndAt(3, 3)),
-		[]shot{{0, 3, 0}}, 40, "111111111111")
+		[]shot{{0, 2, 0}}, 40, "111111111111")
 	afterShots(t, "and gate, both inputs", replaced(AndAt(3, 3)),
-		[]shot{{0, 3, 0}, {0, 4, 2}}, 40, "111011111111")
+		[]shot{{0, 2, 0}, {0, 4, 2}}, 40, "111011111111")
 	afterShots(t, "inverter helps opponent", replaced(InvertAt(3)),
 		[]shot{{0, 3, 0}}, 40, "111111111111")
 }

@@ -84,8 +84,9 @@
     cells keep their color afterward. When both colors reach a cell at once, it stays as it was.
   </p>
   <p>
-    <b>Forks</b> (dot) split a pulse in two. <b>AND gates</b> (a rounded bar joining two wires) pass power only while
-    both inputs are lit. <b>Latches</b> (triangle toward the center) stay lit for the rest of
+    <b>Forks</b> (dot) split a pulse onto the rows above and below. <b>AND gates</b> (a rounded bar) join the
+    rows above and below, and pass power only while both are lit. Both span three rows, and the middle one goes nowhere on
+    the far side. <b>Latches</b> (triangle toward the center) stay lit for the rest of
     the round once reached. <b>Dead ends</b> (triangle pointing back) swallow a pulse.
     <b>Inverters</b> (square in your opponent's color) hand it to your opponent.
     Settings apply from the next round.

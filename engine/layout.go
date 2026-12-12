@@ -12,25 +12,30 @@ const (
 	Invert Kind = "invert" // delivers the opponent's color
 	Latch  Kind = "latch"  // once powered, stays powered for the round
 	Dead   Kind = "dead"   // swallows its input
-	Fork   Kind = "fork"   // one input, two outputs
-	And    Kind = "and"    // two inputs, both needed, one output
+	Fork   Kind = "fork"   // middle input of three rows, outer two outputs
+	And    Kind = "and"    // outer two inputs of three rows, both needed; middle output
 )
 
+// Forks and AND gates span three rows and leave the middle one dead on
+// the far side: a fork's middle output and an AND gate's middle input
+// connect to nothing.  Stubs lists the rows whose incoming wires run into
+// the gate and end there.
 type Element struct {
-	Kind Kind  `json:"kind"`
-	From []int `json:"from"`
-	To   []int `json:"to"`
+	Kind  Kind  `json:"kind"`
+	From  []int `json:"from"`
+	To    []int `json:"to"`
+	Stubs []int `json:"stubs,omitempty"`
 }
 
-func WireAt(r int) Element   { return Element{Wire, []int{r}, []int{r}} }
-func InvertAt(r int) Element { return Element{Invert, []int{r}, []int{r}} }
-func LatchAt(r int) Element  { return Element{Latch, []int{r}, []int{r}} }
-func DeadAt(r int) Element   { return Element{Dead, []int{r}, []int{}} }
-func ForkAt(r, from int) Element {
-	return Element{Fork, []int{from}, []int{r, r + 1}}
+func WireAt(r int) Element   { return Element{Kind: Wire, From: []int{r}, To: []int{r}} }
+func InvertAt(r int) Element { return Element{Kind: Invert, From: []int{r}, To: []int{r}} }
+func LatchAt(r int) Element  { return Element{Kind: Latch, From: []int{r}, To: []int{r}} }
+func DeadAt(r int) Element   { return Element{Kind: Dead, From: []int{r}, To: []int{}} }
+func ForkAt(mid int, stubs ...int) Element {
+	return Element{Fork, []int{mid}, []int{mid - 1, mid + 1}, stubs}
 }
-func AndAt(r, to int) Element {
-	return Element{And, []int{r, r + 1}, []int{to}}
+func AndAt(mid int, stubs ...int) Element {
+	return Element{And, []int{mid - 1, mid + 1}, []int{mid}, stubs}
 }
 
 // Layout is one side's wiring: Stages[b] holds the elements between
@@ -122,8 +127,22 @@ func generateLayout(rng *rand.Rand, density float64) Layout {
 				}
 			}
 
+			// stubs lists those of the given rows that carry a wire, which
+			// will end at a gate.
+			stubs := func(rows ...int) []int {
+				var s []int
+				for _, r := range rows {
+					if live[r] {
+						s = append(s, r)
+					}
+				}
+				return s
+			}
+
 			for r := 0; r < Rows; {
-				pair := r+1 < Rows
+				// A gate spans rows r through r+2, with r+1 in the middle.
+				gate := r+2 < Rows
+				mid := r + 1
 
 				// Each applicable element claims its share of the roll in
 				// turn; whatever's left over is a plain wire.
@@ -136,23 +155,23 @@ func generateLayout(rng *rand.Rand, density float64) Layout {
 					return roll < acc
 				}
 
+				// A fork ends any wires on its outer rows, so it is only
+				// placed where at least one of them is empty: otherwise it
+				// would trade two live rows for two.
+				if chance(0.22, gate && live[mid] && !(live[r] && live[r+2])) {
+					put(ForkAt(mid, stubs(r, r+2)...), tainted[mid])
+					r += 3
+					continue
+				}
 				if !live[r] {
-					if chance(0.25, pair && live[r+1]) {
-						put(ForkAt(r, r+1), tainted[r+1])
-						r += 2
-					} else {
-						r++
-					}
+					r++
 					continue
 				}
 
 				switch {
-				case chance(0.20, pair && !live[r+1]):
-					put(ForkAt(r, r), tainted[r])
-					r += 2
-				case chance(0.12, pair && live[r+1] && !tainted[r] && !tainted[r+1]):
-					put(AndAt(r, r+rng.IntN(2)), false)
-					r += 2
+				case chance(0.12, gate && live[r+2] && !tainted[r] && !tainted[r+2]):
+					put(AndAt(mid, stubs(mid)...), false)
+					r += 3
 				case chance(0.07, b > 0):
 					put(DeadAt(r), false)
 					r++
