@@ -60,6 +60,11 @@ func kinds(evs []game.Event) []string {
 func press(b game.Buttons) game.Input { return game.Input{Held: b, Pressed: b} }
 func hold(b game.Buttons) game.Input  { return game.Input{Held: b} }
 
+// downTap is a tick of ↓ held with b tapped; downRest is n ticks with only
+// ↓ held, the tapped arrow let go.
+func downTap(b game.Buttons) []game.Input { return []game.Input{{Held: game.Down | b, Pressed: b}} }
+func downRest(n int) []game.Input         { return script(hold(game.Down), n, 0) }
+
 // script is n ticks of input in, then nothing for rest more.
 func script(in game.Input, n, rest int) []game.Input {
 	s := slices.Repeat([]game.Input{in}, n)
@@ -84,16 +89,26 @@ func hopping(t *testing.T, name string, from Cell, ins []game.Input, wantCell Ce
 
 func TestHop(t *testing.T) {
 	mid := Cell{4, 2}
-	hopping(t, "↑ is up and right", mid, script(press(game.Up), 1, HopTicks-1), Cell{3, 2}, 0)
-	hopping(t, "→ is down and right", mid, script(press(game.Right), 1, HopTicks-1), Cell{5, 3}, 0)
-	hopping(t, "↓ is down and left", mid, script(press(game.Down), 1, HopTicks-1), Cell{5, 2}, 0)
-	hopping(t, "← is up and left", mid, script(press(game.Left), 1, HopTicks-1), Cell{3, 1}, 0)
-	hopping(t, "in the air until it lands", mid, script(press(game.Up), 1, HopTicks-2), Cell{3, 2}, HopTicks-1)
-	hopping(t, "a tap hops once", mid, script(press(game.Up), 1, 3*HopTicks), Cell{3, 2}, 0)
-	hopping(t, "holding hops on", Cell{6, 3}, script(hold(game.Up), 2*HopTicks, 0), Cell{4, 3}, 0)
-	hopping(t, "and on at once", Cell{6, 3}, script(hold(game.Up), 2*HopTicks+1, 0), Cell{3, 3}, 1)
+	hopping(t, "↑→ is up and right", mid, script(press(UpRight.Button()), 1, HopTicks-1), Cell{3, 2}, 0)
+	hopping(t, "↓→ is down and right", mid, script(press(DownRight.Button()), 1, HopTicks-1), Cell{5, 3}, 0)
+	hopping(t, "↓← is down and left", mid, script(press(DownLeft.Button()), 1, HopTicks-1), Cell{5, 2}, 0)
+	hopping(t, "↑← is up and left", mid, script(press(UpLeft.Button()), 1, HopTicks-1), Cell{3, 1}, 0)
+	hopping(t, "in the air until it lands", mid, script(press(UpRight.Button()), 1, HopTicks-2), Cell{3, 2}, HopTicks-1)
+	hopping(t, "a tap hops once", mid, script(press(UpRight.Button()), 1, 3*HopTicks), Cell{3, 2}, 0)
+	hopping(t, "holding hops on", Cell{6, 3}, script(hold(UpRight.Button()), 2*HopTicks, 0), Cell{4, 3}, 0)
+	hopping(t, "and on at once", Cell{6, 3}, script(hold(UpRight.Button()), 2*HopTicks+1, 0), Cell{3, 3}, 1)
+	hopping(t, "one arrow alone stays put", mid, script(press(game.Down), 1, HopTicks), mid, 0)
+	hopping(t, "nor does holding one", mid, script(hold(game.Left), 2*HopTicks, 0), mid, 0)
+	hopping(t, "hold ↓, then tap ←", mid,
+		slices.Concat(script(hold(game.Down), 5, 0), downTap(game.Left), downRest(HopTicks)), Cell{5, 2}, 0)
+	hopping(t, "hold ↓, tap ←, ←, →", Cell{1, 0},
+		slices.Concat(script(hold(game.Down), 5, 0),
+			downTap(game.Left), downRest(HopTicks),
+			downTap(game.Left), downRest(HopTicks),
+			downTap(game.Right), downRest(HopTicks)),
+		Cell{4, 1}, 0)
 	hopping(t, "a tap in the air goes on landing", mid,
-		append(script(press(game.Up), 1, 5), script(press(game.Left), 1, HopTicks)...), Cell{2, 1}, 7)
+		append(script(press(UpRight.Button()), 1, 5), script(press(UpLeft.Button()), 1, HopTicks)...), Cell{2, 1}, 7)
 }
 
 // paints has player p land on a cube coloured before, and the cube
@@ -106,7 +121,7 @@ func paints(t *testing.T, name string, p, before, want int, wantCount [2]int) {
 		target := Cell{3, 1}
 		g.recolor(target.Index(), before)
 		var in [2]game.Input
-		in[p] = press(game.Up)
+		in[p] = press(UpRight.Button())
 		g.Step(in)
 		for range HopTicks - 1 {
 			g.Step([2]game.Input{})
@@ -243,7 +258,7 @@ func meeting(t *testing.T, name string, them Cell, d Dir, delay int, wantCells [
 		for i := range 4 * HopTicks {
 			var in [2]game.Input
 			if i == 0 {
-				in[0] = press(game.Up)
+				in[0] = press(UpRight.Button())
 			}
 			if i == delay && d != None {
 				in[1] = press(d.Button())
@@ -314,7 +329,7 @@ func stunned(t *testing.T, name string, ticks int, want Cell) {
 		r.Stun = StunTicks
 		g := quiet(r, away)
 		for range ticks {
-			g.Step([2]game.Input{hold(game.Up), {}})
+			g.Step([2]game.Input{hold(UpRight.Button()), {}})
 		}
 		if got := g.Players[0].Cell; got != want {
 			t.Errorf("at %v, want %v", got, want)

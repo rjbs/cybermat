@@ -87,7 +87,7 @@ var Info = game.Info{
 	Key:      "cubes",
 	Name:     "Ziggurat",
 	Goal:     "Paint!",
-	Controls: "↑ up-right · → down-right · ↓ down-left · ← up-left · hold to keep hopping",
+	Controls: "two arrows hop: ↓+← down-left, ↑+→ up-right · hold one, tap the other",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
@@ -115,8 +115,8 @@ func (c Cell) Step(d Dir) Cell {
 	return Cell{c[0] + s[0], c[1] + s[1]}
 }
 
-// Dir is a direction of hop.  The arrows are turned a quarter turn to
-// the pyramid's diagonals.
+// Dir is a direction of hop, one of the pyramid's diagonals, each asked
+// for by the two arrows that point its way: ↓ with ← for down and left.
 type Dir int
 
 const (
@@ -129,9 +129,11 @@ const (
 
 var steps = [4][2]int{{-1, 0}, {1, 1}, {1, 0}, {-1, -1}}
 
-var arrows = [4]game.Buttons{game.Up, game.Right, game.Down, game.Left}
+var arrows = [4]game.Buttons{
+	game.Up | game.Right, game.Down | game.Right, game.Down | game.Left, game.Up | game.Left,
+}
 
-// Button is the arrow that hops in direction d.
+// Button is the pair of arrows that hops in direction d.
 func (d Dir) Button() game.Buttons { return arrows[d] }
 
 // Discs are where the two discs float: beside the left and right ends of
@@ -332,12 +334,14 @@ func (g *Game) Step(in [2]game.Input) {
 	}
 }
 
-// arrow is the direction player p asks to hop in: a fresh press first,
-// and then an arrow held down.  Of several at once, the first of ↑ → ↓ ←
-// goes.
+// arrow is the direction player p asks to hop in, if any: with fresh, a
+// pair of arrows both held, one of them just pressed, so that holding ↓ and
+// tapping ←, ←, → hops down-left, down-left, down-right; without, a pair
+// held down.  One arrow alone asks for nothing.  Of several pairs at once,
+// the first of up-right, down-right, down-left, up-left goes.
 func arrow(in game.Input, fresh bool) Dir {
-	for d := range arrows {
-		if fresh && in.Tapped(arrows[d]) || !fresh && in.Holding(arrows[d]) {
+	for d, pair := range arrows {
+		if in.Held&pair == pair && (!fresh || in.Tapped(pair)) {
 			return Dir(d)
 		}
 	}
