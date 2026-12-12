@@ -60,6 +60,8 @@ func newCPU(player, sk int, seed uint64) *CPU {
 	return &CPU{player: player, skill: skills[sk], rng: rand.New(rand.NewPCG(seed, 2)), steps: -1}
 }
 
+const straightBias = 0.2
+
 var dirButtons = [4]game.Buttons{North: game.Up, East: game.Right, South: game.Down, West: game.Left}
 
 // Think picks a heading once per step: of going straight or turning
@@ -97,6 +99,13 @@ func (c *CPU) Think(gg game.Game) game.Input {
 		}
 		safe = append(safe, d)
 		score := c.score(g, x, y, op)
+		if d == me.Dir {
+			// On an open board every way leads to about the same room,
+			// and noise alone would pick, so the cycle would zig-zag.
+			// Favoring straight by more than the noise keeps it on a
+			// line until turning really gains room, as a player rides.
+			score *= 1 + straightBias
+		}
 		if score > bestScore {
 			best, bestScore = d, score
 		}
