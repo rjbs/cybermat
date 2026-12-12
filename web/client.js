@@ -342,9 +342,8 @@ function drawHud(st) {
   if (st.phase === 'pick') {
     // While a machine is being picked, the title names who picks and the
     // game under their cursor.
-    const who = seats().names[st.picker];
     const info = gameInfo(st.wall[st.cursor].key);
-    title = `${who === 'YOU' ? 'YOU PICK' : `${who} PICKS`}  ·  ${info?.name.toUpperCase() ?? '?'}`;
+    title = `${does(st.picker, 'PICK').join(' ')}  ·  ${info?.name.toUpperCase() ?? '?'}`;
     color = PLAYER[st.picker];
   } else if (st.phase !== 'over' && gameInfo(st.game)) {
     title = `ROUND ${st.round}  ·  ${gameInfo(st.game).name.toUpperCase()}`;
@@ -387,9 +386,21 @@ function drawIntro(st) {
   ctx.fillRect(W / 2 - 120 * left, HUD + AREA.h / 2 + 88, 240 * left, 2);
 }
 
-function nameWins(p) {
+// SUBJECTS are the seat names that change when they do something: a seat
+// labelled THEM is THEY when it wins.  YOU and THEY take the plain verb,
+// any other name the -S form.
+const SUBJECTS = { YOU: 'YOU', THEM: 'THEY' };
+
+// does is player p doing verb, as [subject, verb]: ['YOU', 'WIN'],
+// ['THEY', 'PICK'], ['SUDZ-80', 'WINS'].
+function does(p, verb) {
   const name = seats().names[p];
-  return name === 'YOU' ? 'YOU WIN' : `${name} WINS`;
+  const subject = SUBJECTS[name];
+  return subject ? [subject, verb] : [name, `${verb}S`];
+}
+
+function nameWins(p) {
+  return does(p, 'WIN').join(' ');
 }
 
 function drawResult(st) {
@@ -406,11 +417,11 @@ function drawResult(st) {
 // wall, so that nothing covers the wall or its winning line.
 function drawOver(st) {
   const w = st.winner, cy = HUD + AREA.h / 2;
-  const name = seats().names[w];
+  const [who, wins] = does(w, 'WIN');
   const how = st.line ? ['THREE', 'IN A ROW'] : [`${Math.max(...st.wins)} MACHINES`, `TO ${Math.min(...st.wins)}`];
   const big = { size: 30, weight: 700, color: PLAYER[w], blur: 10, spacing: 3 };
-  text(ctx, name === 'YOU' ? 'YOU' : name, 112, cy - 40, big);
-  text(ctx, name === 'YOU' ? 'WIN' : 'WINS', 112, cy, big);
+  text(ctx, who, 112, cy - 40, big);
+  text(ctx, wins, 112, cy, big);
   text(ctx, 'THE WALL', 112, cy + 40, big);
   text(ctx, how[0], W - 112, cy - 30, { size: 20, weight: 700, color: INK, spacing: 3 });
   text(ctx, how[1], W - 112, cy, { size: 20, weight: 700, color: INK, spacing: 3 });
