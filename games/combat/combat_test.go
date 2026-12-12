@@ -1,7 +1,9 @@
 package combat
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -35,6 +37,41 @@ func TestHits(t *testing.T) {
 	afterShot(t, "aimed away", at(100, 60, 8), at(700, 60, 8), 120, [2]int{0, 0})
 	afterShot(t, "off the wall behind", at(200, 60, 8), at(400, 60, 8), 120, [2]int{1, 0})
 	afterShot(t, "back off the far wall", at(800, 520, 0), at(700, 520, 8), 120, [2]int{1, 0})
+}
+
+// eventsAfterShot places the tanks at a and b with the score at score,
+// has player 0 fire, and runs for ticks with nobody touching the controls,
+// checking the events reported along the way, each written as kind:player.
+func eventsAfterShot(t *testing.T, name string, a, b Tank, score [2]int, ticks int, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(1)
+		g.Tanks, g.Score = [2]Tank{a, b}, score
+		var got []string
+		for i := range ticks + 1 {
+			if i == 0 {
+				g.Step(fire)
+			} else {
+				g.Step([2]game.Input{})
+			}
+			for _, ev := range g.Events() {
+				got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	at := func(x, y float64, h int) Tank { return Tank{X: x, Y: y, Heading: h} }
+	level, ahead := [2]int{0, 0}, [2]int{2, 0}
+	eventsAfterShot(t, "straight shot", at(100, 60, 0), at(600, 60, 8), level, 120, []string{"fire:0", "hit:1"})
+	eventsAfterShot(t, "off the wall behind", at(200, 60, 8), at(400, 60, 8), level, 120, []string{"fire:0", "bounce:0", "hit:1"})
+	eventsAfterShot(t, "out of range", at(40, 60, 0), at(920, 60, 8), level, 120, []string{"fire:0"})
+	eventsAfterShot(t, "the winning hit", at(100, 60, 0), at(600, 60, 8), ahead, 120, []string{"fire:0", "destroyed:1"})
+	eventsAfterShot(t, "up and down the arena", at(100, 60, 12), at(900, 520, 8), level, 120, []string{"fire:0", "bounce:0", "bounce:0"})
 }
 
 // afterDriving places the tanks at a and b, holds the given buttons for

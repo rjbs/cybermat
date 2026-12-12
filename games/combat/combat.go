@@ -157,6 +157,7 @@ type Game struct {
 	Shells [2]*Shell // each player's shell in flight, if any
 	Score  [2]int
 	result game.Result
+	events []game.Event // what happened in the last Step
 }
 
 // Start is where player p's tank begins: at its own end, facing the other.
@@ -174,6 +175,7 @@ func New(seed uint64) *Game {
 }
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -201,6 +203,7 @@ func (g *Game) Step(in [2]game.Input) {
 		if t.Spin == 0 && g.Shells[p] == nil && in[p].Tapped(game.A) {
 			s := newShell(t.X, t.Y, t.Heading)
 			g.Shells[p] = &s
+			g.event(game.Fire, p, t.X, t.Y)
 			g.fly(p, muzzleSteps)
 		}
 	}
@@ -211,6 +214,16 @@ func (g *Game) Step(in [2]game.Input) {
 		g.result = game.Win(lead)
 	case g.Tick >= Limit:
 		g.result = game.Tie
+	}
+
+	// The hit that won the round destroyed its target, rather than only
+	// sending it spinning.
+	if g.result.Done && g.result.Winner >= 0 {
+		for i, ev := range g.events {
+			if ev.Kind == game.Hit && ev.Player != g.result.Winner {
+				g.events[i].Kind = game.Destroyed
+			}
+		}
 	}
 }
 
@@ -298,9 +311,13 @@ func (g *Game) move(to [2][2]float64) {
 func (g *Game) fly(p, n int) {
 	s := g.Shells[p]
 	for range n {
+		bounces := s.Bounces
 		if !s.step(MaxBounces) {
 			g.Shells[p] = nil
 			return
+		}
+		if s.Bounces > bounces {
+			g.event(game.Bounce, p, s.X, s.Y)
 		}
 		t := &g.Tanks[1-p]
 		if t.Spin == 0 && math.Hypot(s.X-t.X, s.Y-t.Y) < TankR+ShellR {
@@ -318,7 +335,15 @@ func (g *Game) hit(p int, s *Shell) {
 	t := &g.Tanks[1-p]
 	t.Spin = SpinTicks
 	t.pushX, t.pushY = s.VX/ShellSpeed*Nudge, s.VY/ShellSpeed*Nudge
+	g.event(game.Hit, 1-p, t.X, t.Y)
 }
+
+// event notes that something happened to or by player p at (x, y).
+func (g *Game) event(kind string, p int, x, y float64) {
+	g.events = append(g.events, game.Event{Kind: kind, Player: p, X: x, Y: y})
+}
+
+func (g *Game) Events() []game.Event { return g.events }
 
 // lead is the player ahead, or -1 if the score is level.
 func lead(score [2]int) int {
@@ -333,18 +358,32 @@ func lead(score [2]int) int {
 
 func (g *Game) Result() game.Result { return g.result }
 
+// setup is what the renderer draws by, all round: the arena and its cover,
+// and the sizes of things in it.
+type setup struct {
+	W        float64 `json:"w"`
+	H        float64 `json:"h"`
+	Wall     float64 `json:"wall"`
+	Blocks   []Rect  `json:"blocks"`
+	Headings int     `json:"headings"`
+	ShellR   float64 `json:"shellR"`
+}
+
+func (g *Game) Setup() any {
+	return setup{W: W, H: H, Wall: Wall, Blocks: Blocks, Headings: Headings, ShellR: ShellR}
+}
+
 type view struct {
 	Tanks  [2]Tank   `json:"tanks"`
 	Shells [2]*Shell `json:"shells"`
 	Score  [2]int    `json:"score"`
-	Blocks []Rect    `json:"blocks"`
 	// SuddenDeath is set once a lead would win: the next hit decides.
 	SuddenDeath bool `json:"suddenDeath"`
 }
 
 func (g *Game) View() any {
 	return view{
-		Tanks: g.Tanks, Shells: g.Shells, Score: g.Score, Blocks: Blocks,
+		Tanks: g.Tanks, Shells: g.Shells, Score: g.Score,
 		SuddenDeath: g.Tick >= LeadWins,
 	}
 }
