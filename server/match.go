@@ -12,10 +12,19 @@ import (
 // clientMsg is everything a client may send.  Fields not used by a given
 // Type are ignored.
 type clientMsg struct {
-	Type  string       `json:"type"` // buttons, start, attract, lobby
+	Type  string       `json:"type"` // buttons, start, attract, lobby, ping
 	Held  game.Buttons `json:"held"`
 	Skill int          `json:"skill"`
 	Only  string       `json:"only"` // play only this game, if set
+	// T is the client's clock when it sent a ping, echoed in the pong.
+	T float64 `json:"t,omitempty"`
+}
+
+// pongMsg answers a ping with the time the client sent it, so that the
+// client can measure the round trip.
+type pongMsg struct {
+	Type string  `json:"type"` // pong
+	T    float64 `json:"t"`
 }
 
 type helloMsg struct {
@@ -41,6 +50,9 @@ type noticeMsg struct {
 type stateMsg struct {
 	Type  string `json:"type"`
 	Phase Phase  `json:"phase"`
+	// Seq numbers the states offered to this client, dropped or not, so a
+	// gap shows how many were dropped because it had fallen behind.
+	Seq int `json:"seq"`
 	// Tick counts ticks since the phase began.
 	Tick  int    `json:"tick"`
 	Round int    `json:"round"`
@@ -81,6 +93,8 @@ type match struct {
 	// pending holds each player's events not yet sent: a state offered to
 	// a client that's behind may be dropped, but its events mustn't be.
 	pending [2][]game.Event
+	// seq counts the states offered to each player.
+	seq [2]int
 }
 
 func (s *Server) newMatch(peers [2]*peer) *match {
@@ -201,6 +215,8 @@ func (m *match) broadcast() {
 			continue
 		}
 		st.Events = m.pending[i]
+		m.seq[i]++
+		st.Seq = m.seq[i]
 		if fresh {
 			p.send(st)
 		} else if !p.offer(st) {

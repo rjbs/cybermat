@@ -50,6 +50,14 @@ func (p *peer) read() {
 		if err := wsjson.Read(p.ctx, p.conn, &msg); err != nil {
 			return
 		}
+		// A ping is answered here, not by the match, so that the round trip
+		// includes whatever is queued for the client but not a wait for the
+		// next tick.  Like a state, the pong is dropped if the client is
+		// behind.
+		if msg.Type == "ping" {
+			p.offer(pongMsg{Type: "pong", T: msg.T})
+			continue
+		}
 		select {
 		case p.in <- msg:
 		case <-p.ctx.Done():

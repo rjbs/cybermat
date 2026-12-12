@@ -184,3 +184,22 @@ func TestShown(t *testing.T) {
 		t.Errorf("hello showed %v, playable %v; want %v, %v", shown, h.Playable, want, keys(games.All[:2]))
 	}
 }
+
+// TestPing checks that a ping is answered with the time it was sent, and
+// that the states of a round in play are numbered one after another.
+func TestPing(t *testing.T) {
+	c := testServer(t)("")
+	await[helloMsg](c, "hello", nil)
+
+	c.send(clientMsg{Type: "ping", T: 1234.5})
+	if p := await[pongMsg](c, "pong", nil); p.T != 1234.5 {
+		t.Errorf("pong carried %v, want 1234.5", p.T)
+	}
+
+	c.send(clientMsg{Type: "start", Only: "pong"})
+	a := await(c, "state", func(s stateMsg) bool { return s.Phase == Play })
+	b := await[stateMsg](c, "state", nil)
+	if a.Seq < 1 || b.Seq <= a.Seq {
+		t.Errorf("states numbered %d then %d", a.Seq, b.Seq)
+	}
+}
