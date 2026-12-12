@@ -7,6 +7,7 @@ import (
 	"circuitduel/games/cycles"
 	"circuitduel/games/frogger"
 	"circuitduel/games/gorillas"
+	"circuitduel/games/lander"
 	"circuitduel/games/pong"
 	"circuitduel/games/stack"
 	"circuitduel/games/transfer"
@@ -18,6 +19,7 @@ var All = []game.Info{
 	cycles.Info,
 	combat.Info,
 	stack.Info,
+	lander.Info,
 	frogger.Info,
 	gorillas.Info,
 }
