@@ -4,7 +4,7 @@
 // context is created (or resumed) by unlock(), which the client calls from
 // its keydown handler.  Cues asked for before then are silently skipped.
 
-const MUTE_KEY = 'circuitduel.muted';
+const MUTE_KEY = 'cybermat.muted';
 
 let ctx = null;
 let muted = localStorage.getItem(MUTE_KEY) === '1';
@@ -64,4 +64,48 @@ export function roundStart() {
 // blip is a short tick, played to confirm that sound has been turned on.
 export function blip() {
   whenReady('blip', () => voice(ctx.currentTime + 0.02, 0.06, 880, 990, 0.05));
+}
+
+// noise plays a burst of white noise from t0 for len seconds through a
+// low-pass filter falling from freq to freqEnd: the body of a crash.
+function noise(t0, len, freq, freqEnd, gain) {
+  const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * len), ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(freq, t0);
+  lp.frequency.exponentialRampToValueAtTime(freqEnd, t0 + len);
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(gain, t0);
+  amp.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+  src.connect(lp).connect(amp).connect(ctx.destination);
+  src.start(t0);
+}
+
+// CUES are the sounds for game events, by kind; each is given the start
+// time.  A kind with no cue is silent.
+const CUES = {
+  fire: t => voice(t, 0.09, 1400, 300, 0.04),
+  bounce: t => voice(t, 0.04, 660, 640, 0.04),
+  score: t => { voice(t, 0.08, 523, 530, 0.05); voice(t + 0.08, 0.12, 784, 800, 0.05); },
+  hit: t => { noise(t, 0.25, 3000, 200, 0.12); voice(t, 0.15, 180, 60, 0.05); },
+  destroyed: t => { noise(t, 0.9, 4000, 80, 0.2); voice(t, 0.6, 140, 35, 0.07); },
+  landed: t => { voice(t, 0.1, 392, 400, 0.05); voice(t + 0.1, 0.18, 587, 600, 0.05); },
+  cleared: t => [523, 659, 784, 1047].forEach((f, i) => voice(t + i * 0.05, 0.08, f, f * 1.02, 0.04)),
+};
+
+// lastAt keeps the same cue from stacking on itself when a burst of events
+// of one kind arrives together, as when a client catches up.
+const lastAt = {};
+
+// event plays the cue for a game event of the given kind.
+export function event(kind) {
+  const cue = CUES[kind];
+  if (!cue || !ctx || muted || ctx.state !== 'running') return;
+  if (ctx.currentTime - (lastAt[kind] ?? -1) < 0.04) return;
+  lastAt[kind] = ctx.currentTime;
+  cue(ctx.currentTime + 0.01);
 }

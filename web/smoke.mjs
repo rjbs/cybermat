@@ -53,7 +53,8 @@ for (const file of process.argv.slice(2)) {
         at = `${round.game} view ${i} me ${me} after ${after}`;
         const f = {
           me, names: ['YOU', 'CPU'], t: 1000 + i * 250, area: AREA, after,
-          setup: round.setup, events: after === 0 ? round.events ?? [] : [],
+          setup: round.setup,
+          recent: (round.events ?? []).map((ev, j) => ({ ...ev, age: j * 40 })),
         };
         try {
           draw(ctx, view, f);

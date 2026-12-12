@@ -3,13 +3,19 @@
 // results) is drawn here; each game's own view is drawn by its module in
 // games/, which exports draw(ctx, view, frame).
 //
+// Besides the view, a renderer's frame carries the round's setup (what
+// holds all round, if the game sends one) and its recent events, each
+// with its age in ms.  Events also make sounds here, and a hit or a
+// destruction gets a burst drawn over the game, so most games need do
+// nothing with them.
+//
 // The client predicts nothing: on a local network the round trip is too
 // short to notice.
 
 import * as sound from './sound.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
-  backdrop, scanlines, text, box, solid, stroke,
+  backdrop, scanlines, text, box, solid, stroke, explosion,
 } from './style.js';
 
 const BUTTONS = { up: 1, down: 2, left: 4, right: 8, a: 16, b: 32 };
@@ -23,6 +29,8 @@ const TITLE = 'Cyber Laundromat';
 // AFTERMATH is how long, in ms, a round's end plays out before its result
 // card appears.
 const AFTERMATH = 1600;
+// RECENT is how long, in ms, an event is kept for renderers and effects.
+const RECENT = 1600;
 
 const $ = id => document.getElementById(id);
 const canvas = $('board');
@@ -33,6 +41,8 @@ const view = {
   hello: null, me: 0, names: ['YOU', 'CPU'],
   state: null,
   endedAt: null, // when the round in its result phase ended
+  setup: null, // the round's setup, if its game sends one
+  recent: [], // the game's recent events, each stamped with when it came
 };
 const renderers = {};
 let ws = null;
@@ -92,6 +102,13 @@ const handlers = {
     if (m.phase === 'play' && view.state?.phase !== 'play') sound.roundStart();
     if (m.phase === 'result' && view.state?.phase !== 'result') view.endedAt = performance.now();
     if (m.phase !== 'result') view.endedAt = null;
+    if (m.tick === 0) view.setup = m.setup ?? null;
+    if (m.phase === 'intro' && m.tick === 0) view.recent = [];
+    const now = performance.now();
+    for (const ev of m.events ?? []) {
+      view.recent.push({ ...ev, at: now });
+      sound.event(ev.kind);
+    }
     view.state = m;
   },
   left(m) { view.notice = m.text; },
@@ -216,17 +233,40 @@ function gameInfo(key) {
 function drawGame(st, dim, after) {
   const mod = renderers[st.game];
   if (!mod || !st.view) return;
+  const now = performance.now();
+  view.recent = view.recent.filter(ev => now - ev.at < RECENT);
+  const recent = view.recent.map(ev => ({ ...ev, age: now - ev.at }));
   ctx.save();
   ctx.translate(0, HUD);
   ctx.beginPath();
   ctx.rect(0, 0, AREA.w, AREA.h);
   ctx.clip();
-  mod.draw(ctx, st.view, { me: view.me, names: view.names, t: performance.now(), area: AREA, after });
+  mod.draw(ctx, st.view, {
+    me: view.me, names: view.names, t: now, area: AREA, after,
+    setup: view.setup, recent,
+  });
+  drawBursts(recent);
   if (dim) {
     ctx.fillStyle = 'rgba(12, 11, 22, 0.62)';
     ctx.fillRect(0, 0, AREA.w, AREA.h);
   }
   ctx.restore();
+}
+
+// BURSTS says which events get a burst drawn where they happened, and how
+// big.
+const BURSTS = {
+  hit: { size: 45, shards: 10, ms: 700 },
+  destroyed: { size: 110, shards: 20, ms: 1300 },
+};
+
+function drawBursts(recent) {
+  for (const ev of recent) {
+    const b = BURSTS[ev.kind];
+    if (!b) continue;
+    const color = PLAYER[ev.player] ?? ACCENT;
+    explosion(ctx, ev.x, ev.y, ev.age / b.ms, color, b);
+  }
 }
 
 function pips(x, player, dir) {
