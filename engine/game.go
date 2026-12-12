@@ -174,8 +174,15 @@ func (g *Game) moveAndFire(si int) {
 	if s.moveWait > 0 {
 		s.moveWait--
 	}
-	if s.Cursor != s.target && s.moveWait == 0 {
-		if s.target > s.Cursor {
+	// Queued shots come first: a client may fire at a row and move on
+	// before the cursor here has caught up, and the shot should still be
+	// taken where it was aimed.
+	dest := s.target
+	if len(s.fireQueue) > 0 {
+		dest = s.fireQueue[0]
+	}
+	if s.Cursor != dest && s.moveWait == 0 {
+		if dest > s.Cursor {
 			s.Cursor++
 		} else {
 			s.Cursor--

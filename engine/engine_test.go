@@ -148,6 +148,47 @@ func TestCursorSpeedLimit(t *testing.T) {
 	}
 }
 
+// afterBurst gives player 0 a burst of commands all at once, as quick taps
+// arriving faster than the cursor can move, each "move N" or "fire N".  The
+// cursor starts at Rows/2.  Once things settle, the shots should have been
+// taken at wantShots, in order, and the cursor should rest at wantCursor.
+func afterBurst(t *testing.T, name string, cmds []string, wantShots []int, wantCursor int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(Options{Seed: 1, Shots: [2]int{9, 9}})
+		g.Start(0)
+		for _, cmd := range cmds {
+			var verb string
+			var row int
+			fmt.Sscanf(cmd, "%s %d", &verb, &row)
+			switch verb {
+			case "move":
+				g.MoveTo(0, row)
+			case "fire":
+				g.Fire(0, row)
+			}
+		}
+		for i := 0; i < 40; i++ {
+			g.Step()
+		}
+		var shots []int
+		for _, p := range g.Sides[0].Pulses {
+			shots = append(shots, p.Row)
+		}
+		if fmt.Sprint(shots) != fmt.Sprint(wantShots) || g.Sides[0].Cursor != wantCursor {
+			t.Errorf("shots %v cursor %d, want shots %v cursor %d",
+				shots, g.Sides[0].Cursor, wantShots, wantCursor)
+		}
+	})
+}
+
+func TestBurstInput(t *testing.T) {
+	afterBurst(t, "fire then move away", []string{"fire 8", "move 7"}, []int{8}, 7)
+	afterBurst(t, "fire, move, fire", []string{"fire 8", "move 7", "fire 7"}, []int{8, 7}, 7)
+	afterBurst(t, "move past, fire back", []string{"move 9", "fire 7"}, []int{7}, 7)
+	afterBurst(t, "fire, then keep moving", []string{"fire 7", "move 8", "move 9"}, []int{7}, 9)
+}
+
 func TestGeneratedLayouts(t *testing.T) {
 	for wiring := range Wirings {
 		for seed := uint64(1); seed <= 300; seed++ {
