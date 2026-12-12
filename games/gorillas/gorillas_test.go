@@ -1,7 +1,9 @@
 package gorillas
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"cybermat/game"
@@ -28,24 +30,33 @@ func flatCity(wind float64) *Game {
 // aim is a throw: degrees above level and launch speed.
 type aim struct{ angle, power float64 }
 
-// afterThrows has each player with an aim throw it on the first tick, in a
+// throwAll has each player with an aim throw it on the first tick, in a
 // flat city with the given wind, and runs until the round ends or ticks
-// pass.  The result should then be want, with holes craters blasted.
+// pass, calling each after every tick.
+func throwAll(wind float64, aims [2]*aim, ticks int, each func(*Game)) *Game {
+	g := flatCity(wind)
+	var in [2]game.Input
+	for p, a := range aims {
+		if a != nil {
+			g.Throwers[p].Angle, g.Throwers[p].Power = a.angle, a.power
+			in[p].Pressed = game.A
+		}
+	}
+	g.Step(in)
+	each(g)
+	for i := 1; i < ticks && !g.result.Done; i++ {
+		g.Step([2]game.Input{})
+		each(g)
+	}
+	return g
+}
+
+// afterThrows throws as throwAll does.  The result should then be want,
+// with holes craters blasted.
 func afterThrows(t *testing.T, name string, wind float64, aims [2]*aim, ticks int, want game.Result, holes int) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
-		g := flatCity(wind)
-		var in [2]game.Input
-		for p, a := range aims {
-			if a != nil {
-				g.Throwers[p].Angle, g.Throwers[p].Power = a.angle, a.power
-				in[p].Pressed = game.A
-			}
-		}
-		g.Step(in)
-		for i := 1; i < ticks && !g.result.Done; i++ {
-			g.Step([2]game.Input{})
-		}
+		g := throwAll(wind, aims, ticks, func(*Game) {})
 		if g.result != want {
 			t.Errorf("result %+v, want %+v", g.result, want)
 		}
@@ -66,6 +77,33 @@ func TestThrows(t *testing.T) {
 	afterThrows(t, "short shot craters a roof", 0, [2]*aim{short, nil}, 300, game.Ongoing, 1)
 	afterThrows(t, "wild shot leaves the city", 0, [2]*aim{wild, nil}, 300, game.Ongoing, 0)
 	afterThrows(t, "outward wind holds a good throw back", MaxWind, [2]*aim{on, nil}, 300, game.Ongoing, 1)
+}
+
+// eventsAfterThrows throws as throwAll does, in still air, and checks the
+// events reported along the way, each written as kind:player.
+func eventsAfterThrows(t *testing.T, name string, aims [2]*aim, want []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		var got []string
+		throwAll(0, aims, 300, func(g *Game) {
+			for _, ev := range g.Events() {
+				got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+			}
+		})
+		if !slices.Equal(got, want) {
+			t.Errorf("events %v, want %v", got, want)
+		}
+	})
+}
+
+func TestEvents(t *testing.T) {
+	on := &aim{45, stillAir(flatCity(0), 0, 45)}
+	short := &aim{45, 6}
+	wild := &aim{20, 16}
+	eventsAfterThrows(t, "on target", [2]*aim{on, nil}, []string{"fire:0", "destroyed:1"})
+	eventsAfterThrows(t, "both on target", [2]*aim{on, on}, []string{"fire:0", "fire:1", "destroyed:1", "destroyed:0"})
+	eventsAfterThrows(t, "short shot hits a roof", [2]*aim{short, nil}, []string{"fire:0", "hit:-1"})
+	eventsAfterThrows(t, "wild shot leaves the city", [2]*aim{nil, wild}, []string{"fire:1"})
 }
 
 // atTheBell sets each player's nearest miss (-1 for none) and runs the

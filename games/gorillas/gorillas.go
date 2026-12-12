@@ -43,7 +43,6 @@ const (
 	Reload    = 40
 	HitRadius = 20.0 // from a thrower's middle, for a charge to win
 	Crater    = 16.0 // radius of the hole a charge blasts in a building
-	BlastTime = 24   // ticks an explosion is shown
 
 	// A thrower's middle is this far above their feet, and their hand,
 	// where charges are thrown from, this far.
@@ -97,13 +96,6 @@ type Shot struct {
 	age   int
 }
 
-type Blast struct {
-	X   float64 `json:"x"`
-	Y   float64 `json:"y"`
-	Age int     `json:"age"`
-	Hit bool    `json:"hit"` // whether it got the opponent
-}
-
 type Game struct {
 	Tick      int
 	Buildings []Building
@@ -117,14 +109,16 @@ type Game struct {
 	// Trails are the paths of each player's latest charge, in flight or
 	// not.
 	Trails [2][][2]int
-	Blasts []Blast
 	// Reload counts down after each throw.
 	Reload [2]int
 	// Thrown counts each player's throws, and Landed each that has ended.
 	Thrown, Landed [2]int
 	// Best is each player's nearest miss so far, or -1 before any.
-	Best   [2]float64
+	Best [2]float64
+	// Hit says who has been hit.
+	Hit    [2]bool
 	result game.Result
+	events []game.Event // what happened in the last Step
 }
 
 func New(seed uint64) *Game {
@@ -223,6 +217,7 @@ func Lower(p int) game.Buttons { return Raise(1 - p) }
 func (g *Game) Ready(p int) bool { return g.Shots[p] == nil && g.Reload[p] == 0 }
 
 func (g *Game) Step(in [2]game.Input) {
+	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
@@ -251,13 +246,6 @@ func (g *Game) Step(in [2]game.Input) {
 		}
 	}
 
-	for i := range g.Blasts {
-		g.Blasts[i].Age++
-	}
-	for len(g.Blasts) > 0 && g.Blasts[0].Age > BlastTime {
-		g.Blasts = g.Blasts[1:]
-	}
-
 	var hit [2]bool
 	for p := range g.Shots {
 		hit[p] = g.fly(p)
@@ -284,6 +272,7 @@ func (g *Game) throw(p int) {
 	g.Trails[p] = s.Trail
 	g.Reload[p] = Reload
 	g.Thrown[p]++
+	g.event(game.Fire, p, x, y)
 }
 
 func point(x, y float64) [2]int { return [2]int{int(math.Round(x)), int(math.Round(y))} }
@@ -305,14 +294,17 @@ func (g *Game) fly(p int) bool {
 		s.Near = min(s.Near, math.Hypot(s.X-ox, s.Y-oy))
 		switch {
 		case s.Near <= HitRadius:
-			g.land(p, true)
+			g.Hit[1-p] = true
+			g.event(game.Destroyed, 1-p, ox, oy)
+			g.land(p)
 			return true
 		case s.Y >= H || s.X < -Crater || s.X > W+Crater:
-			g.land(p, false)
+			g.land(p)
 			return false
 		case g.Solid(s.X, s.Y):
 			g.Holes = append(g.Holes, Hole{X: s.X, Y: s.Y, R: Crater})
-			g.land(p, false)
+			g.event(game.Hit, -1, s.X, s.Y)
+			g.land(p)
 			return false
 		}
 	}
@@ -324,13 +316,10 @@ func (g *Game) fly(p int) bool {
 }
 
 // land ends player p's charge where it is now.
-func (g *Game) land(p int, hit bool) {
+func (g *Game) land(p int) {
 	s := g.Shots[p]
 	s.Trail = append(s.Trail, point(s.X, s.Y))
 	g.Trails[p] = s.Trail
-	if s.X >= -Crater && s.X <= W+Crater && s.Y < H {
-		g.Blasts = append(g.Blasts, Blast{X: s.X, Y: s.Y, Hit: hit})
-	}
 	g.Landed[p]++
 	if g.Best[p] < 0 || s.Near < g.Best[p] {
 		g.Best[p] = s.Near
@@ -357,7 +346,48 @@ func (g *Game) nearest() game.Result {
 	}
 }
 
+// event notes that something happened to or by player p at (x, y).
+func (g *Game) event(kind string, p int, x, y float64) {
+	g.events = append(g.events, game.Event{Kind: kind, Player: p, X: x, Y: y})
+}
+
+func (g *Game) Events() []game.Event { return g.events }
+
 func (g *Game) Result() game.Result { return g.result }
+
+type spot struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// setup is what the renderer draws by, all round.
+type setup struct {
+	W         float64    `json:"w"`
+	H         float64    `json:"h"`
+	Buildings []Building `json:"buildings"`
+	Feet      [2]spot    `json:"feet"`  // where each thrower stands
+	Hands     [2]spot    `json:"hands"` // where each throws from
+	Wind      float64    `json:"wind"`  // outward, as a share of MaxWind
+	MaxPower  float64    `json:"maxPower"`
+}
+
+func (g *Game) Setup() any {
+	s := setup{
+		W: W, H: H, Buildings: g.Buildings, MaxPower: MaxPower,
+		Wind: math.Round(g.Wind/MaxWind*100) / 100,
+	}
+	for p, t := range g.Throwers {
+		s.Feet[p] = spot{X: t.X, Y: t.Y}
+		hx, hy := g.Hand(p)
+		s.Hands[p] = spot{X: hx, Y: hy}
+	}
+	return s
+}
+
+type aimView struct {
+	Angle float64 `json:"angle"` // degrees above level, toward the opponent
+	Power float64 `json:"power"`
+}
 
 type shotView struct {
 	X     float64 `json:"x"`
@@ -366,25 +396,20 @@ type shotView struct {
 }
 
 type view struct {
-	Buildings []Building  `json:"buildings"`
-	Holes     []Hole      `json:"holes"`
-	Wind      float64     `json:"wind"` // outward, as a share of MaxWind
-	Throwers  [2]Thrower  `json:"throwers"`
-	Ready     [2]bool     `json:"ready"`
-	Shots     []shotView  `json:"shots"`
-	Trails    [2][][2]int `json:"trails"`
-	Blasts    []Blast     `json:"blasts"`
-	Best      [2]float64  `json:"best"` // nearest miss, or -1
-	Clock     [2]int      `json:"clock"`
-	Done      bool        `json:"done"`
-	Hit       [2]bool     `json:"hit"` // who has been hit
+	Holes  []Hole      `json:"holes"`
+	Aims   [2]aimView  `json:"aims"`
+	Ready  [2]bool     `json:"ready"`
+	Shots  []shotView  `json:"shots"`
+	Trails [2][][2]int `json:"trails"`
+	Best   [2]float64  `json:"best"` // nearest miss, or -1
+	Clock  [2]int      `json:"clock"`
+	Done   bool        `json:"done"`
+	Hit    [2]bool     `json:"hit"` // who has been hit
 }
 
 func (g *Game) View() any {
 	v := view{
-		Buildings: g.Buildings, Holes: g.Holes, Throwers: g.Throwers,
-		Wind:   math.Round(g.Wind/MaxWind*100) / 100,
-		Trails: g.Trails, Blasts: g.Blasts, Best: g.Best,
+		Holes: g.Holes, Trails: g.Trails, Best: g.Best, Hit: g.Hit,
 		Clock: [2]int{g.Tick, RoundTicks},
 		Done:  g.result.Done,
 		Shots: []shotView{},
@@ -392,24 +417,11 @@ func (g *Game) View() any {
 	if v.Holes == nil {
 		v.Holes = []Hole{}
 	}
-	if v.Blasts == nil {
-		v.Blasts = []Blast{}
-	}
-	for p := range g.Shots {
+	for p, t := range g.Throwers {
+		v.Aims[p] = aimView{Angle: t.Angle, Power: t.Power}
 		v.Ready[p] = g.Ready(p)
 		if s := g.Shots[p]; s != nil {
 			v.Shots = append(v.Shots, shotView{X: s.X, Y: s.Y, Owner: p})
-		}
-	}
-	for _, b := range g.Blasts {
-		if b.Hit {
-			// A hit blast is always the last thing a round sees, and it's
-			// on whoever was hit.
-			if b.X < W/2 {
-				v.Hit[0] = true
-			} else {
-				v.Hit[1] = true
-			}
 		}
 	}
 	for p := range v.Best {
