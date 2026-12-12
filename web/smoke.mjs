@@ -48,7 +48,7 @@ for (const file of process.argv.slice(2)) {
   let at = '';
   const ctx = fakeContext(() => at);
   round.views.forEach((view, i) => {
-    for (const me of [0, 1]) {
+    for (const me of [0, 1, -1]) {
       for (const after of [null, 0, 400, 1600]) {
         at = `${round.game} view ${i} me ${me} after ${after}`;
         const f = {

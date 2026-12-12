@@ -29,6 +29,9 @@ const TITLE = 'Cyber Laundromat';
 // AFTERMATH is how long, in ms, a round's end plays out before its result
 // card appears.
 const AFTERMATH = 1600;
+// ATTRACT_IDLE is how long, in ms, the title may sit untouched before an
+// attract-mode demo begins.
+const ATTRACT_IDLE = 20000;
 // RECENT is how long, in ms, an event is kept for renderers and effects.
 const RECENT = 1600;
 
@@ -41,6 +44,7 @@ const view = {
   hello: null, me: 0, names: ['YOU', 'CPU'],
   state: null,
   endedAt: null, // when the round in its result phase ended
+  idleSince: 0, // when anything last happened, for starting a demo
   setup: null, // the round's setup, if its game sends one
   recent: [], // the game's recent events, each stamped with when it came
 };
@@ -99,7 +103,8 @@ const handlers = {
     showInvite(m.code);
   },
   state(m) {
-    if (m.phase === 'play' && view.state?.phase !== 'play') sound.roundStart();
+    if (m.phase !== view.state?.phase || m.demo !== view.state?.demo) view.idleSince = performance.now();
+    if (m.phase === 'play' && view.state?.phase !== 'play' && !m.demo) sound.roundStart();
     if (m.phase === 'result' && view.state?.phase !== 'result') view.endedAt = performance.now();
     if (m.phase !== 'result') view.endedAt = null;
     if (m.tick === 0) view.setup = m.setup ?? null;
@@ -107,7 +112,7 @@ const handlers = {
     const now = performance.now();
     for (const ev of m.events ?? []) {
       view.recent.push({ ...ev, at: now });
-      sound.event(ev);
+      if (!m.demo) sound.event(ev);
     }
     view.state = m;
   },
@@ -195,6 +200,16 @@ addEventListener('keydown', e => {
     if (!sound.toggleMute()) sound.blip();
     return;
   }
+  view.idleSince = performance.now();
+  // Any key but those above ends a demo and goes back to the title, and
+  // does nothing else, so the key that stops it doesn't also start a
+  // series.
+  if (view.state?.demo) {
+    e.preventDefault();
+    sound.unlock();
+    if (!e.repeat) send({ type: 'lobby' });
+    return;
+  }
   const k = KEYMAP[e.code];
   if (!k) return;
   e.preventDefault();
@@ -225,6 +240,36 @@ document.addEventListener('fullscreenchange', resize);
 document.addEventListener('webkitfullscreenchange', resize);
 resize();
 
+// seats is who's at each seat, for drawing: in a demo, the CPU at both,
+// and no one watching is either.
+function seats() {
+  return view.state?.demo ? { me: -1, names: ['CPU', 'CPU'] } : { me: view.me, names: view.names };
+}
+
+// idleCheck asks for an attract-mode demo once the title, or the end of a
+// series, has sat untouched for ATTRACT_IDLE ms.  Only against the CPU: a
+// friend may be about to press start.
+function idleCheck() {
+  const phase = view.state?.phase;
+  if (!mode.cpu || !view.hello || view.state?.demo || (phase !== 'lobby' && phase !== 'over')) return;
+  if (performance.now() - view.idleSince < ATTRACT_IDLE) return;
+  view.idleSince = performance.now();
+  send({ type: 'attract' });
+}
+
+// drawDemo marks a demo as one: a band along the bottom with the title and
+// a blinking call to press a key.
+function drawDemo() {
+  const y = H - 46;
+  ctx.fillStyle = 'rgba(8, 7, 16, 0.82)';
+  ctx.fillRect(0, y - 24, W, 48);
+  stroke(ctx, [[0, y - 24], [W, y - 24]], DIM, { width: 1, blur: 0 });
+  text(ctx, TITLE.toUpperCase(), 32, y, { align: 'left', size: 18, weight: 700, color: PLAYER[0], blur: 8, spacing: 6 });
+  if (Math.floor(performance.now() / 600) % 2 === 0) {
+    text(ctx, 'PRESS ANY KEY', W - 32, y, { align: 'right', size: 18, weight: 700, color: ACCENT, blur: 8, spacing: 4 });
+  }
+}
+
 function gameInfo(key) {
   return view.hello?.games.find(g => g.key === key);
 }
@@ -242,7 +287,7 @@ function drawGame(st, dim, after) {
   ctx.rect(0, 0, AREA.w, AREA.h);
   ctx.clip();
   mod.draw(ctx, st.view, {
-    me: view.me, names: view.names, t: now, area: AREA, after,
+    ...seats(), t: now, area: AREA, after,
     setup: view.setup, recent,
   });
   drawBursts(recent);
@@ -283,8 +328,8 @@ function drawHud(st) {
   ctx.fillRect(0, 0, W, HUD);
   stroke(ctx, [[0, HUD - 0.5], [W, HUD - 0.5]], DIM, { width: 1, blur: 0 });
 
-  text(ctx, view.names[0], 24, 20, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 2 });
-  text(ctx, view.names[1], W - 24, 20, { align: 'right', color: PLAYER[1], size: 16, weight: 700, spacing: 2 });
+  text(ctx, seats().names[0], 24, 20, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 2 });
+  text(ctx, seats().names[1], W - 24, 20, { align: 'right', color: PLAYER[1], size: 16, weight: 700, spacing: 2 });
   pips(24, 0, 1);
   pips(W - 24, 1, -1);
 
@@ -327,7 +372,8 @@ function drawIntro(st) {
 }
 
 function nameWins(p) {
-  return view.names[p] === 'YOU' ? 'YOU WIN' : `${view.names[p]} WINS`;
+  const name = seats().names[p];
+  return name === 'YOU' ? 'YOU WIN' : `${name} WINS`;
 }
 
 function drawResult(st) {
@@ -380,8 +426,10 @@ function frame() {
     if (st.phase === 'intro') drawIntro(st);
     if (st.phase === 'result' && !settling) drawResult(st);
     if (st.phase === 'over') drawOver(st);
-    if (view.notice && !live) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
+    if (view.notice && !live && !st.demo) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
+    if (st.demo) drawDemo();
   }
+  idleCheck();
   scanlines(ctx, W, H);
   requestAnimationFrame(frame);
 }
