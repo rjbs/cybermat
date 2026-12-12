@@ -101,10 +101,34 @@ const CUES = {
 // of one kind arrives together, as when a client catches up.
 const lastAt = {};
 
-// event plays the cue for a game event of the given kind.
-export function event(kind) {
+// tone plays a soft triangle-wave note of len seconds at freq, held and
+// then released over its last part: the voice of a tune.
+function tone(t0, len, freq) {
+  const osc = ctx.createOscillator();
+  const amp = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, t0);
+  amp.gain.setValueAtTime(0.0001, t0);
+  amp.gain.exponentialRampToValueAtTime(0.09, t0 + 0.015);
+  amp.gain.setValueAtTime(0.09, t0 + len * 0.7);
+  amp.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+  osc.connect(amp).connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + len + 0.02);
+}
+
+// event plays the cue for a game event, by its kind.  A note sounds at its
+// own pitch and length, and isn't held back by lastAt, since a tune may
+// repeat a note quickly.
+export function event(ev) {
+  if (!ctx || muted || ctx.state !== 'running') return;
+  if (ev.kind === 'note') {
+    if (ev.pitch > 0) tone(ctx.currentTime + 0.01, (ev.ticks || 18) / 60, ev.pitch);
+    return;
+  }
+  const kind = ev.kind;
   const cue = CUES[kind];
-  if (!cue || !ctx || muted || ctx.state !== 'running') return;
+  if (!cue) return;
   if (ctx.currentTime - (lastAt[kind] ?? -1) < 0.04) return;
   lastAt[kind] = ctx.currentTime;
   cue(ctx.currentTime + 0.01);

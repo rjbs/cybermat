@@ -192,3 +192,20 @@ func TestCarried(t *testing.T) {
 	checkCarried(t, "play begins", introTicks, true, 0)
 	checkCarried(t, "play goes on", introTicks+5, false, 5)
 }
+
+// checkSees says whether player p is told of an event by player `by`,
+// private or not.
+func checkSees(t *testing.T, name string, by int, private bool, p int, want bool) {
+	t.Helper()
+	ev := game.Event{Kind: game.Note, Player: by, Private: private}
+	if got := ev.Sees(p); got != want {
+		t.Errorf("%s: sees %v, want %v", name, got, want)
+	}
+}
+
+func TestSees(t *testing.T) {
+	checkSees(t, "public, to the other", 0, false, 1, true)
+	checkSees(t, "private, to its player", 0, true, 0, true)
+	checkSees(t, "private, to the other", 0, true, 1, false)
+	checkSees(t, "private, to no one in particular", -1, true, 0, false)
+}

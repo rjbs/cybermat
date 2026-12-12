@@ -80,7 +80,16 @@ type Event struct {
 	// X and Y place it in the play area, for an effect drawn there.
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
+	// Pitch, in Hz, and Ticks, how long it sounds, are for a note.
+	Pitch float64 `json:"pitch,omitempty"`
+	Ticks int     `json:"ticks,omitempty"`
+	// Private is set on an event only Player may be told of, such as which
+	// button they pressed when their opponent mustn't know it.
+	Private bool `json:"-"`
 }
+
+// Sees says whether player p is to be told of ev.
+func (ev Event) Sees(p int) bool { return !ev.Private || ev.Player == p }
 
 const (
 	Fire      = "fire"      // a player shot, threw or launched something
@@ -90,6 +99,7 @@ const (
 	Destroyed = "destroyed" // Player was destroyed; an explosion goes at X, Y
 	Landed    = "landed"    // Player came safely to rest
 	Cleared   = "cleared"   // Player cleared something away, such as lines
+	Note      = "note"      // a tone at Pitch for Ticks, as from a pad played
 )
 
 // SetupOf is g's setup, or nil if it has none.

@@ -107,7 +107,7 @@ const handlers = {
     const now = performance.now();
     for (const ev of m.events ?? []) {
       view.recent.push({ ...ev, at: now });
-      sound.event(ev.kind);
+      sound.event(ev);
     }
     view.state = m;
   },

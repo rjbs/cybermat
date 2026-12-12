@@ -160,7 +160,11 @@ func (m *match) broadcast() {
 	s := m.series
 	ev := s.takeEvents()
 	for p := range m.pending {
-		m.pending[p] = append(m.pending[p], ev...)
+		for _, e := range ev {
+			if e.Sees(p) {
+				m.pending[p] = append(m.pending[p], e)
+			}
+		}
 	}
 	fresh := s.fresh()
 	if !fresh && s.phase != Play && (s.phase == Lobby || s.phase == Over || s.tick%10 != 0) {
