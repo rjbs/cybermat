@@ -26,9 +26,10 @@ export function drawMargins(ctx, sv, t, broke) {
 
   const breaking = t - broke < BREAK;
   for (let i = 0; i < 3; i++) {
-    // The machine that broke last flickers between working and broken.
-    let works = i < sv.lives;
-    if (i === sv.lives && breaking) works = Math.floor((t - broke) / 90) % 2 === 0;
+    // The machine that broke last flickers between working and broken.  Machines
+    // break from the top down.
+    let works = i >= 3 - sv.lives;
+    if (i === 2 - sv.lives && breaking) works = Math.floor((t - broke) / 90) % 2 === 0;
     machine(ctx, W - MARGIN / 2, HUD + 100 + i * 175, works, t, i);
   }
 }
