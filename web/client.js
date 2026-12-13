@@ -229,7 +229,7 @@ addEventListener('keydown', e => {
   const phase = view.state?.phase;
   if (k === 'a' && view.hello && (phase === 'lobby' || phase === 'over')) {
     view.notice = '';
-    send({ type: 'start', skill: +$('skill').value, only: $('only').value });
+    send({ type: 'start', skill: +$('skill').value, games: $('only').value ? [$('only').value] : [] });
   }
 });
 addEventListener('keyup', e => {

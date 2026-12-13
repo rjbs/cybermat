@@ -50,7 +50,7 @@ func checkPhases(t *testing.T, name string, ticks int, steps []int, want []Phase
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", ticks, 0, 1000)})
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		s.picker = 0
 		done := 0
 		for i, n := range steps {
@@ -72,26 +72,41 @@ func TestPhases(t *testing.T) {
 }
 
 // afterStarts sends a series in the lobby a start from each of the given
-// players in turn, each asking to play only `only`, and checks which game
-// the series settled on and whether it's running.
-func afterStarts(t *testing.T, name string, from []int, only string, wantOnly string, wantPhase Phase) {
+// players in turn, each asking for the games `keys`, and checks the games
+// the series settled on (none for all), whether it's running, and that
+// every machine on the wall runs one of them.
+func afterStarts(t *testing.T, name string, from []int, keys, wantSet []string, wantPhase Phase) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := newSeries(games.All, rand.New(rand.NewPCG(1, 2)), true)
 		for _, p := range from {
-			s.start(p, game.Normal, only)
+			s.start(p, game.Normal, keys)
 		}
-		if s.only != wantOnly || s.phase != wantPhase {
-			t.Errorf("only %q, phase %s; want %q, %s", s.only, s.phase, wantOnly, wantPhase)
+		set := []string{}
+		for _, g := range s.set {
+			set = append(set, g.Key)
+		}
+		if !slices.Equal(set, wantSet) || s.phase != wantPhase {
+			t.Errorf("set %q, phase %s; want %q, %s", set, s.phase, wantSet, wantPhase)
+		}
+		for i, m := range s.wall {
+			if len(wantSet) > 0 && !slices.Contains(wantSet, m.Key) {
+				t.Errorf("machine %d runs %q, not one of %q", i, m.Key, wantSet)
+			}
 		}
 	})
 }
 
 func TestStart(t *testing.T) {
-	afterStarts(t, "host picks the game", []int{host}, "volley", "volley", Pick)
-	afterStarts(t, "guest can start, but not pick", []int{1}, "volley", "", Pick)
-	afterStarts(t, "unknown game means all", []int{host}, "nope", "", Pick)
-	afterStarts(t, "a running series ignores starts", []int{host, host}, "volley", "volley", Pick)
+	all := []string{}
+	afterStarts(t, "host picks one game", []int{host}, []string{"volley"}, []string{"volley"}, Pick)
+	afterStarts(t, "host picks two", []int{host}, []string{"volley", "recall"}, []string{"volley", "recall"}, Pick)
+	afterStarts(t, "no choice means all", []int{host}, nil, all, Pick)
+	afterStarts(t, "guest can start, but not choose", []int{1}, []string{"volley"}, all, Pick)
+	afterStarts(t, "unknown games are dropped", []int{host}, []string{"nope", "volley"}, []string{"volley"}, Pick)
+	afterStarts(t, "only unknown games means all", []int{host}, []string{"nope"}, all, Pick)
+	afterStarts(t, "a game named twice counts once", []int{host}, []string{"volley", "volley"}, []string{"volley"}, Pick)
+	afterStarts(t, "a running series ignores starts", []int{host, host}, []string{"volley"}, []string{"volley"}, Pick)
 }
 
 // checkPressed sends button states in turn, with no tick between, and
@@ -154,7 +169,7 @@ func checkCarried(t *testing.T, name string, steps int, wantSetup bool, wantEven
 		info := stub("e", 0, 0, 1000)
 		info.New = func(uint64, game.Options) game.Game { return &eventful{} }
 		s := testSeries([]game.Info{info})
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		s.choose(0)
 		for range steps {
 			s.step()
@@ -286,7 +301,7 @@ func checkDrawn(t *testing.T, name string, play, demo []string, isDemo bool, rou
 			s.attract()
 		}
 		seen := map[string]bool{}
-		if !isDemo && s.start(host, game.Normal, "") {
+		if !isDemo && s.start(host, game.Normal, nil) {
 			for _, m := range s.wall {
 				seen[m.Key] = true
 			}
@@ -318,7 +333,7 @@ func afterWall(t *testing.T, name string, list []game.Info, wantWinner int, want
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries(list)
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		for i := 0; i < 1000000 && s.phase != Over; i++ {
 			s.step()
 		}
@@ -357,7 +372,7 @@ func checkAfterRound(t *testing.T, name, wall string, winner, picker int, wantPh
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		s.wall, s.winner, s.picker = owners(wall), winner, picker
 		for _, m := range s.wall {
 			if m.Owner >= 0 {
@@ -391,7 +406,7 @@ func checkPicking(t *testing.T, name, wall string, presses []game.Buttons, wantC
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		s.wall, s.picker, s.cursor = owners(wall), 0, 4
 		for _, b := range presses {
 			s.buttons(0, b)
@@ -417,7 +432,7 @@ func checkCPUPick(t *testing.T, name, wall string, want int) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		s.wall = owners(wall)
 		if got := s.cpuPick(); got != want {
 			t.Errorf("picked %d, want %d", got, want)
@@ -456,7 +471,7 @@ func checkFirstPick(t *testing.T, name string, vsCPU bool, want []int) {
 		seen := map[int]bool{}
 		for seed := range uint64(20) {
 			s := newSeries([]game.Info{stub("a", 10, 0, 100)}, rand.New(rand.NewPCG(seed, 2)), vsCPU)
-			s.start(host, game.Normal, "")
+			s.start(host, game.Normal, nil)
 			seen[s.picker] = true
 		}
 		if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
@@ -477,7 +492,7 @@ func checkCPUPace(t *testing.T, name, wall string, from, want, minTicks, maxTick
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		s.wall, s.picker, s.cursor = owners(wall), 1, from
 		n := 0
 		for s.phase == Pick && n < pickTicks {
@@ -505,7 +520,7 @@ func checkStartPress(t *testing.T, name string, held game.Buttons) {
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", 10, 0, 100)})
 		s.buttons(0, held)
-		s.start(host, game.Normal, "")
+		s.start(host, game.Normal, nil)
 		s.step()
 		if s.phase != Pick || s.chosen != -1 {
 			t.Errorf("phase %s, chosen %d; want pick, none", s.phase, s.chosen)

@@ -69,7 +69,9 @@ type series struct {
 	demoNames []string
 
 	skill int
-	only  string // the one game every machine runs, if set
+	// set is the games the host chose for the wall, of those in games; nil
+	// means all of them.
+	set []game.Info
 
 	phase  Phase
 	tick   int // ticks since the phase began
@@ -114,15 +116,18 @@ func (s *series) buttons(p int, held game.Buttons) {
 // start begins a series, if none is running, and says whether it did.
 // Only the host's settings count; either player may start.  The wall is
 // filled, and who picks first is drawn at random.
-func (s *series) start(p, skill int, only string) bool {
+func (s *series) start(p, skill int, keys []string) bool {
 	if s.phase != Lobby && s.phase != Over {
 		return false
 	}
 	if p == host {
 		s.skill = max(game.Easy, min(game.Hard, skill))
-		s.only = ""
-		if _, ok := s.byKey(only); ok {
-			s.only = only
+		s.set = nil
+		for _, k := range keys {
+			dup := slices.ContainsFunc(s.set, func(g game.Info) bool { return g.Key == k })
+			if info, ok := s.byKey(k); ok && !dup {
+				s.set = append(s.set, info)
+			}
 		}
 	}
 	s.reset()
@@ -190,10 +195,14 @@ func (s *series) byKey(key string) (game.Info, bool) {
 	return game.Info{}, false
 }
 
-// pool is what games are drawn from now: the demo games, in a demo.
+// pool is what games are drawn from now: the demo games, in a demo, and
+// otherwise the host's choice, if they made one.
 func (s *series) pool() []game.Info {
 	if s.demo {
 		return s.demos
+	}
+	if len(s.set) > 0 {
+		return s.set
 	}
 	return s.games
 }
@@ -202,9 +211,6 @@ func (s *series) pool() []game.Info {
 // once, in random order, before any comes up again, and no game follows
 // itself.
 func (s *series) draw() game.Info {
-	if info, ok := s.byKey(s.only); ok && !s.demo {
-		return info
-	}
 	if len(s.bag) == 0 {
 		s.bag = slices.Clone(s.pool())
 		s.rng.Shuffle(len(s.bag), func(i, j int) { s.bag[i], s.bag[j] = s.bag[j], s.bag[i] })

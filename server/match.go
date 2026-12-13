@@ -15,7 +15,8 @@ type clientMsg struct {
 	Type  string       `json:"type"` // buttons, start, attract, lobby, ping
 	Held  game.Buttons `json:"held"`
 	Skill int          `json:"skill"`
-	Only  string       `json:"only"` // play only this game, if set
+	// Games are the keys of the games to fill the wall from; none means all.
+	Games []string `json:"games"`
 	// T is the client's clock when it sent a ping, echoed in the pong.
 	T float64 `json:"t,omitempty"`
 }
@@ -175,7 +176,7 @@ func (m *match) handle(player int, msg clientMsg) {
 	case "buttons":
 		m.series.buttons(player, msg.Held)
 	case "start":
-		if m.series.start(player, msg.Skill, msg.Only) {
+		if m.series.start(player, msg.Skill, msg.Games) {
 			m.broadcast()
 		}
 	case "attract":
