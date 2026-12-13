@@ -24,7 +24,7 @@
 import { W, H, HUD, PLAYER, INK, MUTE, DIM, ACCENT, BG, box, circle, stroke, text } from './style.js';
 
 // HOLD is how long, in ms, OK must be held on a game to choose it alone.
-export const HOLD = 1000;
+export const HOLD = 750;
 
 const TITLE = 'CYBER LAUNDROMAT';
 const TURN = 9000; // ms per turn of an icon
