@@ -1,5 +1,6 @@
-// Package recall is Recall, a memory-matching race after Concentration,
-// the card game, as the bonus games of platformers have long played it.
+// Package recall is Recall, a memory-matching race after the N-Mark Spade
+// card game in Super Mario Bros. 3 (Nintendo, 1988), itself the old card
+// game Concentration.
 //
 // Each player has their own grid of face-down cards: the same pairs, but
 // shuffled differently for each, so that watching the other board teaches
@@ -66,9 +67,9 @@ var Info = game.Info{
 	Name:     "Recall",
 	Goal:     "Match!",
 	Controls: "arrows move, Z turns a card",
-	Original: "Concentration (traditional card game)",
+	Original: "the N-Mark Spade game in Super Mario Bros. 3 (Nintendo, 1988)",
 	HowTo:    "Turn up two cards at a time on your own grid. A matching pair is yours; two that differ stay up a moment, then turn back down, so remember them. Your rival has the same pairs shuffled differently, so watching their board won't help, and every miss costs time. First to take every pair wins. Alone, you see the whole board for a moment first, then must clear it before your third miss.",
-	About:    "Concentration, also called Memory or Pairs, is a traditional card game: a deck is laid face down, and players take turns turning up two cards, keeping any pair they find. Video games have long borrowed it for bonus rounds, famously in Super Mario Bros. 3, where Mario turns over panels to win the items pictured on them.",
+	About:    "In Super Mario Bros. 3, an N-Mark Spade panel on the world map opens a bonus game: a grid of face-down cards to turn over two at a time, a matched pair winning the item pictured, such as a mushroom, a fire flower or a star. Two misses end it. The game is Concentration, the old card game also called Memory or Pairs.",
 	Limit:    Limit,
 	Solo:     true,
 	Halves:   true,
