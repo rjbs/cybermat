@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"cybermat/game"
 	"cybermat/games"
 )
 
@@ -201,5 +202,29 @@ func TestPing(t *testing.T) {
 	b := await[stateMsg](c, "state", nil)
 	if a.Seq < 1 || b.Seq <= a.Seq {
 		t.Errorf("states numbered %d then %d", a.Seq, b.Seq)
+	}
+}
+
+// TestSurvivalRun plays a survival run over the WebSocket, with no one at
+// the controls, so that every game is lost: it should be over after three
+// rounds, of solo games only, with no machines left and nothing cleared.
+func TestSurvivalRun(t *testing.T) {
+	c := testServer(t)("")
+	await[helloMsg](c, "hello", nil)
+	c.send(clientMsg{Type: "start", Mode: "survival"})
+	seen := map[int]string{}
+	st := await(c, "state", func(s stateMsg) bool {
+		if s.Survival != nil && s.Game != "" {
+			seen[s.Round] = s.Game
+		}
+		return s.Phase == Over
+	})
+	if st.Survival == nil || st.Survival.Lives != 0 || st.Survival.Cleared != 0 || len(seen) != lives || st.Wall != nil {
+		t.Fatalf("run over with %+v, rounds %v", st.Survival, seen)
+	}
+	for _, key := range seen {
+		if i := slices.IndexFunc(games.All, func(g game.Info) bool { return g.Key == key }); i < 0 || !games.All[i].Solo {
+			t.Errorf("survival played %s, which has no solo round", key)
+		}
 	}
 }
