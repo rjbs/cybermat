@@ -258,18 +258,25 @@ func TestDemo(t *testing.T) {
 	afterDemo(t, "not between two people", true, stub("a", 10, 0, 1000), 10, false, Lobby, 0, [2]int{})
 }
 
-// checkLobby asks a series for a demo, if demo, runs it a little, then
+// checkLobby puts a series in the lobby, a demo ("demo"), a series
+// being played ("play") or one decided ("over"), as `from` says, then
 // asks it back to the lobby, and checks whether that worked and where the
 // series stands after.
-func checkLobby(t *testing.T, name string, demo bool, wantOK bool, wantPhase Phase) {
+func checkLobby(t *testing.T, name, from string, wantOK bool, wantPhase Phase) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := testSeries([]game.Info{stub("a", 10, 0, 1000)})
-		if demo {
+		switch from {
+		case "demo":
 			s.attract()
+		case "play", "over":
+			s.start(host, game.Normal, nil)
 		}
 		for range introTicks + 5 {
 			s.step()
+		}
+		if from == "over" {
+			s.setPhase(Over)
 		}
 		if ok := s.lobby(); ok != wantOK || s.phase != wantPhase || s.demo {
 			t.Errorf("lobby %v, phase %s, demo %v; want %v, %s, false", ok, s.phase, s.demo, wantOK, wantPhase)
@@ -278,8 +285,10 @@ func checkLobby(t *testing.T, name string, demo bool, wantOK bool, wantPhase Pha
 }
 
 func TestLobby(t *testing.T) {
-	checkLobby(t, "ends a demo", true, true, Lobby)
-	checkLobby(t, "nothing to end", false, false, Lobby)
+	checkLobby(t, "ends a demo", "demo", true, Lobby)
+	checkLobby(t, "nothing to end", "lobby", false, Lobby)
+	checkLobby(t, "leaves a decided series", "over", true, Lobby)
+	checkLobby(t, "not one being played", "play", false, Pick)
 }
 
 // checkDrawn makes a series of the games keyed in play, with demos keyed

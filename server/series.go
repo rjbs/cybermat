@@ -164,10 +164,11 @@ func (s *series) attract() bool {
 	return true
 }
 
-// lobby ends a demo, going back to waiting for a start, and says whether
-// there was one to end.
+// lobby ends a demo, or leaves a decided series, going back to waiting
+// for a start, and says whether it did.  A series still being played
+// stays where it is.
 func (s *series) lobby() bool {
-	if !s.demo {
+	if !s.demo && s.phase != Over {
 		return false
 	}
 	s.demo = false
