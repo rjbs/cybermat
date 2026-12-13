@@ -282,15 +282,16 @@ func crossSpeed(held int) float64 {
 
 // fire launches a shot at the crosshair, A from the left base and B from
 // the right, as Z and X sit on a keyboard.  A base razed or out of shots
-// leaves the shot to the other.
+// fires nothing, and only its player hears that it can't.
 func (g *Game) fire(p int, in game.Input) {
 	for asked, b := range []game.Buttons{game.A, game.B} {
 		if !in.Tapped(b) {
 			continue
 		}
 		pl := &g.P[p]
-		base := pl.pickBase(asked)
-		if base < 0 {
+		base := asked
+		if !pl.Bases[base] || pl.Ammo[base] == 0 {
+			g.events = append(g.events, game.Event{Kind: game.Denied, Player: p, Private: true})
 			continue
 		}
 		pl.Ammo[base]--
@@ -304,8 +305,8 @@ func (g *Game) fire(p int, in game.Input) {
 	}
 }
 
-// pickBase is the base that fires when base first is asked to: first,
-// if it can, or else the other, or -1 if neither can.
+// pickBase is the base, of base first and the other, that should fire,
+// or -1 if neither can.
 func (pl *Player) pickBase(first int) int {
 	for _, b := range [2]int{first, 1 - first} {
 		if pl.Bases[b] && pl.Ammo[b] > 0 {

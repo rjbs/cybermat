@@ -77,8 +77,9 @@ func (c *CPU) Think(gg game.Game) game.Input {
 	case dy > c.skill.dead:
 		in.Held |= game.Down
 	}
-	if in.Held == 0 && pl.pickBase(pl.near()) >= 0 {
-		in.Pressed = [2]game.Buttons{game.A, game.B}[pl.near()]
+	// It fires from the nearer base, or the other if that one can't.
+	if b := pl.pickBase(pl.near()); in.Held == 0 && b >= 0 {
+		in.Pressed = [2]game.Buttons{game.A, game.B}[b]
 		c.claim(pl)
 		c.target, c.wait = 0, c.skill.react
 	}

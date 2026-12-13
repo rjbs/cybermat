@@ -46,8 +46,9 @@ func TestAim(t *testing.T) {
 }
 
 // fireFrom puts player 0's crosshair at x with the bases standing and
-// stocked as given, presses button, and checks which base fired, or -1.
-func fireFrom(t *testing.T, name string, x float64, bases [2]bool, ammo [2]int, button game.Buttons, want int) {
+// stocked as given, presses button, and checks which base fired, or -1,
+// and whether player 0 alone was told the shot was denied.
+func fireFrom(t *testing.T, name string, x float64, bases [2]bool, ammo [2]int, button game.Buttons, want int, wantDenied bool) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		g := quiet()
@@ -66,18 +67,28 @@ func fireFrom(t *testing.T, name string, x float64, bases [2]bool, ammo [2]int, 
 		if want >= 0 && (len(pl.Shots) != 1 || math.Abs(pl.Shots[0].X-BaseX[want]) > ShotSpeed) {
 			t.Errorf("shots %+v, want one from base %d", pl.Shots, want)
 		}
+		denied := false
+		for _, ev := range g.Events() {
+			if ev.Kind == game.Denied {
+				denied = ev.Player == 0 && ev.Sees(0) && !ev.Sees(1)
+			}
+		}
+		if denied != wantDenied {
+			t.Errorf("denied %v, want %v", denied, wantDenied)
+		}
 	})
 }
 
 func TestFire(t *testing.T) {
 	up, full := [2]bool{true, true}, [2]int{5, 5}
-	fireFrom(t, "A, the left base", 100, up, full, game.A, 0)
-	fireFrom(t, "A, the left base even aiming right", 400, up, full, game.A, 0)
-	fireFrom(t, "B, the right base", 400, up, full, game.B, 1)
-	fireFrom(t, "B, the right base even aiming left", 100, up, full, game.B, 1)
-	fireFrom(t, "A, the left base empty", 100, up, [2]int{0, 5}, game.A, 1)
-	fireFrom(t, "B, the right base razed", 400, [2]bool{true, false}, full, game.B, 0)
-	fireFrom(t, "nothing left", 100, [2]bool{true, false}, [2]int{0, 5}, game.A, -1)
+	fireFrom(t, "A, the left base", 100, up, full, game.A, 0, false)
+	fireFrom(t, "A, the left base even aiming right", 400, up, full, game.A, 0, false)
+	fireFrom(t, "B, the right base", 400, up, full, game.B, 1, false)
+	fireFrom(t, "B, the right base even aiming left", 100, up, full, game.B, 1, false)
+	fireFrom(t, "A, the left base empty", 100, up, [2]int{0, 5}, game.A, -1, true)
+	fireFrom(t, "B, the right base razed", 400, [2]bool{true, false}, full, game.B, -1, true)
+	fireFrom(t, "B, the right base razed, A still fires", 400, [2]bool{true, false}, full, game.A, 0, false)
+	fireFrom(t, "nothing left", 100, [2]bool{true, false}, [2]int{0, 5}, game.A, -1, true)
 }
 
 // blastAt sets a full-grown blast at (bx, by) on player 0's half and a
