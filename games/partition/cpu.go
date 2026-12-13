@@ -24,6 +24,13 @@ var skills = []skill{
 	game.Hard:   {think: 24, pause: 10, look: 1, margin: 0.2, blur: 0.1, stride: 1},
 }
 
+// solo is how a CPU plays alone, where a broken wall costs a heart: it
+// looks further ahead for balls before it builds.
+func (s skill) solo() skill {
+	s.look = min(1, s.look+0.1)
+	return s
+}
+
 // Horizon is how many ticks ahead a CPU follows the balls.
 const Horizon = 300
 

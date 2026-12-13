@@ -9,6 +9,10 @@
 // region with no ball in it is captured.  First to capture three quarters
 // of the open area wins; at the limit, the larger share wins, or failing
 // that whoever reached it first.
+//
+// Alone, a player wins by capturing three quarters before the limit, and
+// has three hearts: each wall a ball breaks costs one, and losing the last
+// loses the round.
 package partition
 
 import (
@@ -34,6 +38,8 @@ const (
 
 	WinShare = 0.75
 	Limit    = 45 * game.TickHz
+
+	Hearts = 3 // a solo player's, each lost to a broken wall
 )
 
 // The boxes are drawn Cell pixels to a cell, BoxTop pixels down the play
@@ -51,9 +57,21 @@ var Info = game.Info{
 	Goal:     "Capture!",
 	Controls: "arrows aim, X turns, Z builds a wall",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		if opt.Solo {
+			g.solo, g.hearts = true, Hearts
+		}
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
-		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
+		sk := skills[skill]
+		if g.(*Game).solo {
+			sk = sk.solo()
+		}
+		return &CPU{player: player, skill: sk, rng: rand.New(rand.NewPCG(seed, 2))}
 	},
 }
 
@@ -302,6 +320,11 @@ type Game struct {
 	need   int  // cells to capture to win
 	result game.Result
 	events []game.Event // what happened in the last Step
+	// solo is set when only player 0 plays: they win by capturing enough
+	// before the limit, and lose when a ball has broken their walls
+	// hearts times.
+	solo   bool
+	hearts int
 }
 
 func New(seed uint64) *Game {
@@ -413,6 +436,9 @@ func (g *Game) Step(in [2]game.Input) {
 	}
 	g.Tick++
 	for p := range g.P {
+		if g.solo && p == 1 {
+			continue
+		}
 		g.control(p, in[p])
 		pl := &g.P[p]
 		for i := range pl.Balls {
@@ -467,6 +493,7 @@ func (g *Game) control(p int, in game.Input) {
 func (g *Game) grow(p int) {
 	pl := &g.P[p]
 	w := pl.Wall
+	whole := w.Halves[0].State != Broken && w.Halves[1].State != Broken
 	built := false
 	for h := range w.Halves {
 		hf := &w.Halves[h]
@@ -480,6 +507,10 @@ func (g *Game) grow(p int) {
 			hf.State = Broken
 			pl.Stun = StunTicks
 			g.event(game.Hit, p, max(x0, min(x1, b.X)), max(y0, min(y1, b.Y)))
+			if g.solo && whole {
+				g.loseHeart(p, b)
+				whole = false
+			}
 			continue
 		}
 		if hf.Len >= float64(reach)-0.5 {
@@ -504,6 +535,14 @@ func (g *Game) grow(p int) {
 	}
 }
 
+// loseHeart takes a heart from a solo player whose wall ball b has just
+// broken, blowing them up at b if it was their last.
+func (g *Game) loseHeart(p int, b Ball) {
+	if g.hearts--; g.hearts == 0 {
+		g.event(game.Destroyed, p, b.X, b.Y)
+	}
+}
+
 // struck is the first of balls touching the rectangle x0, y0, x1, y1.
 func struck(balls []Ball, x0, y0, x1, y1 float64) (Ball, bool) {
 	for _, b := range balls {
@@ -519,6 +558,15 @@ func struck(balls []Ball, x0, y0, x1, y1 float64) (Ball, bool) {
 // theirs first.
 func (g *Game) decide() game.Result {
 	a, b := g.P[0], g.P[1]
+	if g.solo {
+		switch {
+		case a.Captured >= g.need:
+			return game.Win(0)
+		case g.hearts == 0 || g.Tick >= Limit:
+			return game.Beaten
+		}
+		return game.Ongoing
+	}
 	switch {
 	case a.Captured < g.need && b.Captured < g.need && g.Tick < Limit:
 		return game.Ongoing
@@ -612,6 +660,11 @@ type boxView struct {
 
 type view struct {
 	Boxes [2]boxView `json:"boxes"`
+	// Solo is set when only player 0 plays, with Hearts left of Hearts
+	// in all.
+	Solo   bool `json:"solo,omitempty"`
+	Hearts int  `json:"hearts,omitempty"`
+	Of     int  `json:"of,omitempty"`
 }
 
 // round2 is x to two places, which is all a renderer needs of a cell
@@ -620,6 +673,9 @@ func round2(x float64) float64 { return math.Round(x*100) / 100 }
 
 func (g *Game) View() any {
 	var v view
+	if g.solo {
+		v.Solo, v.Hearts, v.Of = true, g.hearts, Hearts
+	}
 	for p := range g.P {
 		pl := &g.P[p]
 		b := &v.Boxes[p]

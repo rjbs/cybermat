@@ -1,8 +1,9 @@
 // Partition: draws the game's view, two boxes side by side, player 0 left.
 // The boxes' sizes and places, and the walls they began with, come from
-// the round's setup.
+// the round's setup.  Alone, only player 0's box is drawn, with their
+// hearts over it.
 
-import { PLAYER, INK, DIM, MUTE, ACCENT, BG, box, solid, stroke, circle, text } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, ACCENT, BG, box, solid, stroke, circle, text, heart } from '../style.js';
 
 // CLEAR_MS is how long a capture's ring takes to spread and fade.
 const CLEAR_MS = 600;
@@ -15,7 +16,7 @@ function cells(hex, n) {
   return out;
 }
 
-function drawBox(ctx, b, p, f) {
+function drawBox(ctx, v, b, p, f) {
   const { cols, rows, cell, top, open, need, stunTicks } = f.setup;
   const x0 = f.setup.boxX[p], color = PLAYER[p];
   const wide = cols * cell, tall = rows * cell;
@@ -112,6 +113,13 @@ function drawBox(ctx, b, p, f) {
   if (frac > 0) solid(ctx, from, gy - 2, frac * wide, 4, color, { blur: 8 });
   stroke(ctx, [[x0 + (p === 0 ? wide : 0), gy - 6], [x0 + (p === 0 ? wide : 0), gy + 6]], ACCENT, { width: 2, blur: 6 });
 
+  if (v.solo) {
+    const hearts = v.hearts ?? 0, mid = x0 + wide / 2;
+    for (let i = 0; i < v.of; i++) {
+      heart(ctx, mid + (i - (v.of - 1) / 2) * 26, top - 42, 9, color, { lost: i >= hearts });
+    }
+  }
+
   if (b.stun > 0) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, b.stun / 15);
@@ -146,7 +154,7 @@ function drawCursor(ctx, b, p, f) {
 }
 
 export function draw(ctx, v, f) {
-  v.boxes.forEach((b, p) => drawBox(ctx, b, p, f));
+  v.boxes.forEach((b, p) => { if (!v.solo || p === 0) drawBox(ctx, v, b, p, f); });
 }
 
 // icon draws the game's emblem for a washing machine's window: centred

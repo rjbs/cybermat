@@ -262,3 +262,76 @@ func TestClearedAt(t *testing.T) {
 	clearedAt(t, "left box", 0, []Ball{still(3, 3)}, 12, BoxInset+12*Cell, BoxTop+20*Cell)
 	clearedAt(t, "right box", 1, []Ball{still(3, 3)}, 12, W-BoxInset-12*Cell, BoxTop+20*Cell)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.6, 0)
+}
+
+// soloBreak has player 0, alone with hearts left, start a horizontal wall
+// at row 12 of an open box with balls, waits for it to finish or break,
+// and checks the hearts left, the result and the events, each written
+// kind:player.
+func soloBreak(t *testing.T, name string, hearts int, balls []Ball, wantHearts int, want game.Result, events []string) {
+	t.Helper()
+	g := boxWith(nil, balls)
+	g.solo, g.hearts = true, hearts
+	g.P[0].CX, g.P[0].CY = 10, 12
+	var got []string
+	in := [2]game.Input{{Pressed: game.A}}
+	for i := 0; i == 0 || g.P[0].Wall != nil && !g.Result().Done; i++ {
+		g.Step(in)
+		in = [2]game.Input{}
+		for _, ev := range g.Events() {
+			got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+		}
+	}
+	if g.hearts != wantHearts || g.Result() != want || !slices.Equal(got, events) {
+		t.Errorf("%s: hearts %d, result %+v, events %v; want %d, %+v, %v",
+			name, g.hearts, g.Result(), got, wantHearts, want, events)
+	}
+}
+
+// soloDecided gives player 0, alone, captured cells of 600 open with 450
+// needed and hearts left, runs to tick, and checks the result.
+func soloDecided(t *testing.T, name string, captured, hearts, tick int, want game.Result) {
+	t.Helper()
+	g := boxWith(nil, []Ball{still(3, 3)})
+	g.solo, g.hearts = true, hearts
+	g.open, g.need = 600, 450
+	g.P[0].Captured = captured
+	g.P[1].Captured = 600
+	g.Tick = tick - 1
+	g.Step([2]game.Input{})
+	if got := g.Result(); got != want {
+		t.Errorf("%s: result %+v, want %+v", name, got, want)
+	}
+}
+
+func TestSoloRules(t *testing.T) {
+	apart := []Ball{still(3, 3), still(3, 20)}
+	soloBreak(t, "a built wall keeps every heart", 3, apart, 3, game.Ongoing, []string{"fire:0"})
+	soloBreak(t, "a broken half costs a heart", 3, append(apart, still(18, 12)), 2, game.Ongoing,
+		[]string{"fire:0", "hit:0"})
+	soloBreak(t, "both halves broken cost one", 3, []Ball{still(8, 12), still(13, 12)}, 2, game.Ongoing,
+		[]string{"fire:0", "hit:0", "hit:0"})
+	soloBreak(t, "the last heart lost", 1, append(apart, still(18, 12)), 0, game.Beaten,
+		[]string{"fire:0", "hit:0", "destroyed:0"})
+
+	soloDecided(t, "three quarters wins", 450, 3, 100, game.Win(0))
+	soloDecided(t, "just short plays on", 449, 1, 100, game.Ongoing)
+	soloDecided(t, "the limit loses", 449, 3, Limit, game.Beaten)
+	soloDecided(t, "there at the limit wins", 450, 3, Limit, game.Win(0))
+}
+
+// TestSoloLeavesPlayerOneOut checks that, alone, player 1's box stays as
+// it began, its balls still and its crosshair unmoved, whatever its input.
+func TestSoloLeavesPlayerOneOut(t *testing.T) {
+	g := Info.New(7, game.Options{Solo: true}).(*Game)
+	before := g.P[1]
+	for range 100 {
+		g.Step([2]game.Input{{}, {Held: game.Left, Pressed: game.A}})
+	}
+	if g.P[1].CX != before.CX || g.P[1].Wall != nil || !slices.Equal(g.P[1].Balls, before.Balls) {
+		t.Errorf("player 1 moved: %+v", g.P[1])
+	}
+}
