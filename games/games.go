@@ -14,6 +14,7 @@ import (
 	"cybermat/games/echo"
 	"cybermat/games/gravitywell"
 	"cybermat/games/gridlock"
+	"cybermat/games/lather"
 	"cybermat/games/lightline"
 	"cybermat/games/momentum"
 	"cybermat/games/partition"
@@ -55,6 +56,7 @@ var All = []game.Info{
 	gridlock.Info,
 	bastion.Info,
 	ricochet.Info,
+	lather.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
