@@ -16,7 +16,7 @@
 
 import * as sound from './sound.js';
 import * as net from './netstats.js';
-import { drawWall } from './wall.js';
+import { drawWall, lineAt, LINE_START, LINE_DRAW, LINE_DONE } from './wall.js';
 import { createMenu } from './menu.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
@@ -52,6 +52,8 @@ const view = {
   code: null, // our room's code, while we wait for a friend
   state: null,
   endedAt: null, // when the round in its result phase ended
+  decidedAt: null, // when the series was decided, for the wall's last moments
+  lastWon: -1, // the machine played last, which the series' end lights up
   idleSince: 0, // when anything last happened, for starting a demo
   setup: null, // the round's setup, if its game sends one
   recent: [], // the game's recent events, each stamped with when it came
@@ -109,6 +111,11 @@ const handlers = {
     if (m.phase === 'play' && view.state?.phase !== 'play' && !m.demo) sound.roundStart();
     if (m.phase === 'result' && view.state?.phase !== 'result') view.endedAt = performance.now();
     if (m.phase !== 'result') view.endedAt = null;
+    if (m.chosen >= 0) view.lastWon = m.chosen;
+    if (m.phase === 'over' && view.state?.phase !== 'over') {
+      view.decidedAt = performance.now();
+      if (!m.demo) cheer(m);
+    }
     if (m.tick === 0) view.setup = m.setup ?? null;
     if (m.phase === 'intro' && m.tick === 0) view.recent = [];
     const now = performance.now();
@@ -131,7 +138,7 @@ function connect() {
     handlers[m.type]?.(m);
   };
   ws.onclose = () => {
-    Object.assign(view, { state: null, hello: null, code: null });
+    Object.assign(view, { state: null, hello: null, code: null, decidedAt: null, lastWon: -1 });
     // An intended switch reconnects at once in the new mode.  Anything else
     // (opponent left, bad link, server restart) falls back to the CPU.
     if (switching) {
@@ -508,7 +515,32 @@ function drawResult(st) {
 
 // drawOver puts the series' result in the margins either side of the
 // wall, so that nothing covers the wall or its winning line.
+// REVEAL is how long after the series is decided its result is shown,
+// once the wall has had its moment, by whether there's a winning line.
+const REVEAL = { line: LINE_DONE, none: 450 };
+
+// cheer plays the end of a series: a rising note as the winning line
+// reaches each of its machines, then a flourish; or, with no line, just
+// the flourish.
+function cheer(st) {
+  const notes = st.line ? [523, 659, 784] : [];
+  notes.forEach((pitch, i) => {
+    setTimeout(() => sound.event({ kind: 'note', pitch, ticks: 12 }), LINE_START + lineAt(i / 2) * LINE_DRAW);
+  });
+  setTimeout(() => sound.event({ kind: 'cleared' }), st.line ? LINE_DONE + 60 : REVEAL.none);
+}
+
 function drawOver(st) {
+  const ending = view.decidedAt === null ? Infinity : performance.now() - view.decidedAt;
+  const fade = Math.max(0, Math.min(1, (ending - REVEAL[st.line ? 'line' : 'none']) / 400));
+  if (fade <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  drawOverText(st);
+  ctx.restore();
+}
+
+function drawOverText(st) {
   const w = st.winner, cy = HUD + AREA.h / 2;
   const [who, wins] = does(w, 'WIN');
   const how = st.line ? ['THREE', 'IN A ROW'] : [`${Math.max(...st.wins)} MACHINES`, `TO ${Math.min(...st.wins)}`];
@@ -537,7 +569,10 @@ function frame() {
     const after = view.endedAt === null ? null : performance.now() - view.endedAt;
     const settling = after !== null && after < AFTERMATH;
     if (st.wall && (st.phase === 'pick' || st.phase === 'over')) {
-      drawWall(ctx, st, renderers, performance.now());
+      const ending = st.phase === 'over' && view.decidedAt !== null
+        ? { ending: performance.now() - view.decidedAt, last: view.lastWon }
+        : undefined;
+      drawWall(ctx, st, renderers, performance.now(), ending);
     } else {
       drawGame(st, !live && !settling, after);
     }
