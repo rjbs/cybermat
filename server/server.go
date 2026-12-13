@@ -32,6 +32,9 @@ type Server struct {
 	// Games are what series draw rounds from, and Demos what attract-mode
 	// demos do; nil means every game.
 	Games, Demos []game.Info
+	// All is every game there is, playable or not, for the client's
+	// gallery to list; nil means games.All.
+	All []game.Info
 
 	mu    sync.Mutex
 	rooms map[string]*room

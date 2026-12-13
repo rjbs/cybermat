@@ -8,7 +8,8 @@
 // the copies embedded in the binary, so client changes need only a reload.
 //
 // -skip keeps the named games out of play: no series draws them, and
-// they're neither listed nor offered.  -skip-demo keeps them out of
+// they aren't offered, though the gallery still lists them, as out of
+// order.  -skip-demo keeps them out of
 // attract-mode demos.  The two are independent, so a game can be kept out
 // of play but still shown in demos, or the other way around.  Keys are
 // those of the games' renderers, as in web/games; -list prints every

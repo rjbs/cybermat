@@ -39,8 +39,8 @@ type helloMsg struct {
 	Host       bool   `json:"host"`  // whether this player's settings are used
 	TickHz     int    `json:"tickHz"`
 	IntroTicks int    `json:"introTicks"`
-	// Games are every game the player may be shown, demos included, and
-	// Playable the keys of those a series may draw.
+	// Games are every game there is, for the gallery, kept out of play
+	// or not, and Playable the keys of those a series may draw.
 	Games    []game.Info `json:"games"`
 	Playable []string    `json:"playable"`
 }
@@ -113,6 +113,8 @@ type match struct {
 	pending [2][]game.Event
 	// seq counts the states offered to each player.
 	seq [2]int
+	// all is every game there is, for the hello.
+	all []game.Info
 }
 
 func (s *Server) newMatch(peers [2]*peer) *match {
@@ -121,10 +123,15 @@ func (s *Server) newMatch(peers [2]*peer) *match {
 		every = time.Second / game.TickHz
 	}
 	rng := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	all := s.All
+	if all == nil {
+		all = games.All
+	}
 	return &match{
 		peers:  peers,
 		every:  every,
 		series: s.newSeries(rng, peers[1] == nil),
+		all:    all,
 	}
 }
 
@@ -274,11 +281,13 @@ func (s *Server) newSeries(rng *rand.Rand, vsCPU bool) *series {
 	return sr
 }
 
-// shown is every game the series may show, playable or only in demos,
-// each once.
+// shown is every game there is, in order, then any the series may play or
+// show in demos that isn't among them, each once.  The client lists them
+// all in its gallery, and marks those that aren't playable as out of
+// order.
 func (m *match) shown() []game.Info {
-	out := slices.Clone(m.series.games)
-	for _, g := range m.series.demos {
+	out := slices.Clone(m.all)
+	for _, g := range slices.Concat(m.series.games, m.series.demos) {
 		if !slices.ContainsFunc(out, func(h game.Info) bool { return h.Key == g.Key }) {
 			out = append(out, g)
 		}

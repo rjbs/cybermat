@@ -167,22 +167,20 @@ func TestAttract(t *testing.T) {
 	await(c, "state", func(s stateMsg) bool { return s.Phase == Lobby && !s.Demo })
 }
 
-// TestShown checks that a server keeping a game out of play but in its
-// demos tells the client of it, as a game it may be shown but not one it
-// may choose.
+// TestShown checks that the hello tells the client of every game there
+// is, for its gallery, whether it's kept out of play, out of demos, or
+// both, while only those in play are playable.
 func TestShown(t *testing.T) {
 	s := &Server{Static: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler), Tick: 200 * time.Microsecond}
 	s.Games = games.All[:2]
 	s.Demos = games.All[1:3]
 	c := dialServer(t, s)("")
 	h := await[helloMsg](c, "hello", nil)
-	var shown []string
-	for _, g := range h.Games {
-		shown = append(shown, g.Key)
+	if got, want := keys(h.Games), keys(games.All); !slices.Equal(got, want) {
+		t.Errorf("hello showed %v; want every game, %v", got, want)
 	}
-	want := keys(games.All[:3])
-	if !slices.Equal(shown, want) || !slices.Equal(h.Playable, keys(games.All[:2])) {
-		t.Errorf("hello showed %v, playable %v; want %v, %v", shown, h.Playable, want, keys(games.All[:2]))
+	if got, want := h.Playable, keys(games.All[:2]); !slices.Equal(got, want) {
+		t.Errorf("hello made %v playable; want %v", got, want)
 	}
 }
 
