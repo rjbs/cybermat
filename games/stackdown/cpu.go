@@ -60,15 +60,17 @@ func (c *CPU) Think(gg game.Game) game.Input {
 	var press game.Buttons
 	switch p := pl.Piece; {
 	case c.presses > GiveUp:
-		press = game.B
-	case p.Rot != c.target.Rot:
 		press = game.Up
+	case p.Rot != c.target.Rot && (c.target.Rot-p.Rot+4)%4 == 3:
+		press = game.A
+	case p.Rot != c.target.Rot:
+		press = game.B
 	case p.X < c.target.X:
 		press = game.Right
 	case p.X > c.target.X:
 		press = game.Left
 	default:
-		press = game.B
+		press = game.Up
 	}
 	return game.Input{Pressed: press}
 }

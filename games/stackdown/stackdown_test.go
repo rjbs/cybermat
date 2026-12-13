@@ -45,7 +45,7 @@ func slam(t *testing.T, name string, rows []string, p Piece, want []string, junk
 		g := New(1)
 		g.P[0].Board = board(rows...)
 		g.P[0].Piece = p
-		g.Step([2]game.Input{{Pressed: game.B}})
+		g.Step([2]game.Input{{Pressed: game.Up}})
 		if got := bottom(g.P[0].Board, len(want)); strings.Join(got, "/") != strings.Join(want, "/") {
 			t.Errorf("board ends\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
@@ -76,24 +76,26 @@ func TestClears(t *testing.T) {
 
 // turn gives player 0 the board rows and the piece, turns it once, and
 // checks where it ends up.
-func turn(t *testing.T, name string, rows []string, p, want Piece) {
+func turn(t *testing.T, name string, press game.Buttons, rows []string, p, want Piece) {
 	t.Helper()
 	g := New(1)
 	g.P[0].Board = board(rows...)
 	g.P[0].Piece = p
-	g.Step([2]game.Input{{Pressed: game.Up}})
+	g.Step([2]game.Input{{Pressed: press}})
 	if got := g.P[0].Piece; got.Rot != want.Rot || got.X != want.X {
 		t.Errorf("%s: piece turned to %+v, want %+v", name, got, want)
 	}
 }
 
 func TestTurns(t *testing.T) {
-	turn(t, "in place", nil, Piece{Kind: 2, X: 4, Y: 5}, Piece{Kind: 2, Rot: 1, X: 4})
+	turn(t, "in place", game.B, nil, Piece{Kind: 2, X: 4, Y: 5}, Piece{Kind: 2, Rot: 1, X: 4})
+	turn(t, "Z turns back", game.A, nil, Piece{Kind: 2, X: 4, Y: 5}, Piece{Kind: 2, Rot: 3, X: 4})
+	turn(t, "up doesn't turn", game.Up, nil, Piece{Kind: 2, X: 4, Y: 5}, Piece{Kind: 2, X: 4})
 	// Upright, the tee fills its box's middle and right columns; at the
 	// left wall it turns into all three only by moving right a column.
-	turn(t, "kicked off the left wall", nil, Piece{Kind: 2, Rot: 1, X: -1, Y: 5}, Piece{Kind: 2, Rot: 2, X: 0})
-	turn(t, "kicked off the right wall", nil, Piece{Kind: 0, Rot: 1, X: 7, Y: 5}, Piece{Kind: 0, Rot: 2, X: 6})
-	turn(t, "blocked", []string{
+	turn(t, "kicked off the left wall", game.B, nil, Piece{Kind: 2, Rot: 1, X: -1, Y: 5}, Piece{Kind: 2, Rot: 2, X: 0})
+	turn(t, "kicked off the right wall", game.B, nil, Piece{Kind: 0, Rot: 1, X: 7, Y: 5}, Piece{Kind: 0, Rot: 2, X: 6})
+	turn(t, "blocked", game.B, []string{
 		"xxx.xxxxxx",
 		"xxx.xxxxxx",
 		"xxx.xxxxxx",
@@ -145,7 +147,7 @@ func TestJunk(t *testing.T) {
 		g.P[p].Board = Board{}
 		g.P[p].Pending = 3
 	}
-	g.Step([2]game.Input{{Pressed: game.B}, {Pressed: game.B}})
+	g.Step([2]game.Input{{Pressed: game.Up}, {Pressed: game.Up}})
 	for p := range g.P {
 		if g.P[p].Pending != 0 {
 			t.Errorf("player %d still has %d junk waiting", p, g.P[p].Pending)
@@ -172,7 +174,7 @@ func slamEvents(t *testing.T, name string, rows []string, p Piece, junk int, wan
 		g.P[0].Board = board(rows...)
 		g.P[0].Piece = p
 		g.P[0].Pending = junk
-		g.Step([2]game.Input{{Pressed: game.B}})
+		g.Step([2]game.Input{{Pressed: game.Up}})
 		var got []string
 		for _, ev := range g.Events() {
 			if ev.X != wellX(ev.Player)+Cols/2*Square {

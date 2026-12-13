@@ -59,7 +59,7 @@ var Info = game.Info{
 	Key:      "stackdown",
 	Name:     "Stackdown",
 	Goal:     "Survive!",
-	Controls: "←/→ move, ↑/Z turn, ↓ soft drop, X hard drop",
+	Controls: "←/→ move, X turn, Z turn back, ↓ soft drop, ↑ hard drop",
 	Limit:    Limit,
 	Solo:     true,
 	Halves:   true,
@@ -339,8 +339,11 @@ var sides = [2]struct {
 // how many junk rows the player sends, if a piece locked and cleared lines.
 func (g *Game) control(p int, in game.Input) int {
 	pl := &g.P[p]
-	if in.Tapped(game.Up | game.A) {
-		pl.rotate()
+	if in.Tapped(game.B) {
+		pl.rotate(1)
+	}
+	if in.Tapped(game.A) {
+		pl.rotate(3)
 	}
 	for i, s := range sides {
 		if in.Holding(s.button) || in.Tapped(s.button) {
@@ -353,7 +356,7 @@ func (g *Game) control(p int, in game.Input) int {
 			pl.shift(s.dx)
 		}
 	}
-	if in.Tapped(game.B) {
+	if in.Tapped(game.Up) {
 		pl.Piece = pl.Board.drop(pl.Piece)
 		return g.lockPiece(p)
 	}
@@ -382,10 +385,12 @@ var kicks = [...]int{0, -1, 1}
 
 // rotate turns the piece clockwise, if it fits in place or nudged a column
 // either way.
-func (pl *Player) rotate() {
+// rotate turns the piece by quarter turns clockwise, if it fits in place
+// or nudged.
+func (pl *Player) rotate(by int) {
 	for _, dx := range kicks {
 		turned := pl.Piece
-		turned.Rot = (turned.Rot + 1) % 4
+		turned.Rot = (turned.Rot + by) % 4
 		turned.X += dx
 		if pl.Board.fits(turned) {
 			pl.Piece = turned
