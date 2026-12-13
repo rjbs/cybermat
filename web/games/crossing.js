@@ -2,8 +2,12 @@
 // count up from the start strip at the bottom.  The lanes, what's in them,
 // and the field's measure come from the round's setup; the view says only
 // where things are now.
+//
+// A solo round is played on the left half alone: only player 0's frog is
+// drawn, with its frogs left as hearts and its count of pads filled along
+// the start strip, and a frog sitting in each pad it has filled.
 
-import { PLAYER, INK, DIM, GRID, ACCENT, stroke, box, circle } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, GRID, ACCENT, stroke, box, circle, text, heart } from '../style.js';
 
 export function draw(ctx, v, f) {
   const { w, h, half, rowH, median, goal, turtleW, lanes } = f.setup;
@@ -56,7 +60,9 @@ export function draw(ctx, v, f) {
     });
   });
 
-  for (let p = 0; p < 2; p++) {
+  const players = v.solo ? [0] : [0, 1];
+  if (v.solo) drawSolo(ctx, v, f.setup, mid);
+  for (const p of players) {
     const fr = v.frogs[p];
     if (fr.best > 0) {
       const y = top(fr.best) + rowH, x0 = p * half;
@@ -65,9 +71,25 @@ export function draw(ctx, v, f) {
       stroke(ctx, [[ex, y - 7], [ex + dx * 10, y], [ex, y + 7]], PLAYER[p], { width: 2, blur: 6, close: true });
     }
   }
-  for (let p = 0; p < 2; p++) {
+  for (const p of players) {
     if (!v.frogs[p].out) drawFrog(ctx, v.frogs[p], mid(v.frogs[p].row), PLAYER[p]);
   }
+}
+
+// drawSolo draws a solo round's standing on player 0's half: a frog home
+// in each filled pad, and along the start strip, the frogs left as hearts
+// at the left and the pads filled of those needed at the right.
+function drawSolo(ctx, v, { half, pads, goal }, mid) {
+  (v.filled ?? []).forEach((on, i) => {
+    if (on) drawFrog(ctx, { x: pads[i], face: 0 }, mid(goal), PLAYER[0]);
+  });
+  const y = mid(0);
+  for (let i = 0; i < 3; i++) {
+    heart(ctx, 22 + i * 26, y, 8, PLAYER[0], { lost: i >= (v.lives ?? 0) });
+  }
+  const filled = (v.filled ?? []).filter(Boolean).length;
+  text(ctx, 'HOME', half - 64, y, { size: 13, color: MUTE, spacing: 3, align: 'right' });
+  text(ctx, `${filled}/${v.need}`, half - 16, y, { size: 18, color: PLAYER[0], align: 'right' });
 }
 
 // drawBank draws the far bank, along y, on both halves: a hedge, with a

@@ -175,3 +175,51 @@ func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.25)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.25)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.5, 0)
+}
+
+// soloAfterTaps starts a solo round, clears the field but for lane, at row
+// 1, sets the clock to tick, gives player 0 lives frogs with the pads in
+// filled taken, puts its frog at row and x, and steps once per entry of
+// taps, tapping that entry for both seats.  Player 0 should end with
+// wantLives frogs, its frog at wantRow, wantFilled taken, and the round
+// as want says; player 1's frog should never have moved.
+func soloAfterTaps(t *testing.T, name string, lane Lane, tick, lives int, filled [3]bool, row int, x float64,
+	taps []game.Buttons, wantLives, wantRow int, wantFilled [3]bool, want game.Result) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := Info.New(1, game.Options{Solo: true}).(*Game)
+		g.Lanes = [Rows]Lane{1: lane}
+		g.Tick, g.Lives, g.Filled = tick, lives, filled
+		g.Frogs[0].Row, g.Frogs[0].X = row, x
+		for _, b := range taps {
+			in := game.Input{Held: b, Pressed: b}
+			g.Step([2]game.Input{in, in})
+		}
+		if f := g.Frogs[0]; g.Lives != wantLives || f.Row != wantRow || g.Filled != wantFilled {
+			t.Errorf("%d lives, frog at row %d, filled %v; want %d lives, row %d, filled %v",
+				g.Lives, f.Row, g.Filled, wantLives, wantRow, wantFilled)
+		}
+		if r := g.Result(); r != want {
+			t.Errorf("result %+v, want %+v", r, want)
+		}
+		if f := g.Frogs[1]; f != (Frog{Row: Start, X: Half / 2}) {
+			t.Errorf("player 1's frog moved: %+v", f)
+		}
+	})
+}
+
+func TestSoloRules(t *testing.T) {
+	U := game.Up
+	none, mid, left := [3]bool{}, [3]bool{1: true}, [3]bool{0: true}
+	soloAfterTaps(t, "struck: a frog lost, and on", car, 0, 3, none, 0, 220, ticks(OutTicks, U), 2, Start, none, game.Ongoing)
+	soloAfterTaps(t, "struck: the last frog lost", car, 0, 1, none, 0, 220, ticks(0, U), 0, 1, none, game.Beaten)
+	soloAfterTaps(t, "drowned: the last frog lost", water, 0, 1, none, 0, 240, ticks(0, U), 0, 1, none, game.Beaten)
+	soloAfterTaps(t, "into the hedge", Lane{}, 0, 3, none, Goal-1, 160, ticks(0, U), 2, Goal, none, game.Ongoing)
+	soloAfterTaps(t, "home fills a pad", Lane{}, 0, 3, none, Goal-1, 240, ticks(0, U), 3, Start, mid, game.Ongoing)
+	soloAfterTaps(t, "onto a filled pad", Lane{}, 0, 3, mid, Goal-1, 240, ticks(0, U), 2, Goal, mid, game.Ongoing)
+	soloAfterTaps(t, "second pad home wins", Lane{}, 0, 1, left, Goal-1, 240, ticks(0, U), 1, Goal, [3]bool{true, true}, game.Win(0))
+	soloAfterTaps(t, "time runs out", Lane{}, Limit-1, 3, mid, 5, 240, ticks(1), 3, 5, mid, game.Beaten)
+}

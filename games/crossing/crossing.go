@@ -11,6 +11,11 @@
 // At the limit, the frog that got furthest wins, or if they got equally
 // far, the one that got there first.
 //
+// Alone, a player has three frogs, and must fill SoloPads of the pads on
+// their half before the limit: a filled pad is taken, and a frog that
+// hops onto it is out as if into the hedge.  Each frog home starts again
+// from the bottom.  Losing the third frog, or running out of time, loses.
+//
 // Everything on the field moves sideways and repeats every half-width, so
 // each frog's half is exactly the other's: the two players face the same
 // traffic at the same moment.
@@ -50,6 +55,9 @@ const (
 	DiveUnder = 75  // ticks it spends under
 
 	Limit = 35 * game.TickHz
+
+	SoloLives = 3
+	SoloPads  = 2
 )
 
 // Pads are the centers of the lily pads on the far bank, measured on
@@ -62,7 +70,15 @@ var Info = game.Info{
 	Goal:     "Cross!",
 	Controls: "↑/↓/←/→ hop · reach the far bank",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		if opt.Solo {
+			g.solo, g.Lives = true, SoloLives
+		}
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -105,6 +121,11 @@ type Game struct {
 	Frogs  [2]Frog
 	result game.Result
 	events []game.Event // what happened in the last Step
+	// solo is set when only player 0 plays: they have Lives frogs left
+	// to fill SoloPads of the pads with, and Filled says which are.
+	solo   bool
+	Lives  int
+	Filled [len(Pads)]bool
 }
 
 func New(seed uint64) *Game {
@@ -247,7 +268,8 @@ func spans(x, length, lo, hi float64) bool {
 // its side, or in the hedge of the far bank.
 func (g *Game) out(r int, x float64, t int) bool {
 	if r >= Goal {
-		return !onPad(x)
+		i := padAt(x)
+		return i < 0 || g.Filled[i]
 	}
 	if r <= Start || r == Median {
 		return false
@@ -272,14 +294,15 @@ func (g *Game) out(r int, x float64, t int) bool {
 	return true
 }
 
-// onPad says whether a frog centered at x on the far bank is on a pad.
-func onPad(x float64) bool {
-	for _, c := range Pads {
+// padAt is which pad a frog centered at x on the far bank is on, or -1 if
+// it's in the hedge.
+func padAt(x float64) int {
+	for i, c := range Pads {
 		if math.Abs(x-c) <= PadW/2 {
-			return true
+			return i
 		}
 	}
-	return false
+	return -1
 }
 
 // drift is how far a frog on row r is carried each tick.
@@ -327,6 +350,9 @@ func (g *Game) Step(in [2]game.Input) {
 	g.Tick++
 	var home [2]bool
 	for p := range g.Frogs {
+		if g.solo && p == 1 {
+			continue
+		}
 		f := &g.Frogs[p]
 		if f.Out > 0 {
 			if f.Out--; f.Out == 0 {
@@ -339,6 +365,9 @@ func (g *Game) Step(in [2]game.Input) {
 		if g.out(f.Row, f.X, g.Tick) {
 			f.Out = OutTicks
 			g.event(game.Hit, p)
+			if g.solo {
+				g.Lives--
+			}
 			continue
 		}
 		if f.Row > f.Best {
@@ -350,6 +379,10 @@ func (g *Game) Step(in [2]game.Input) {
 		}
 	}
 
+	if g.solo {
+		g.decideSolo(home[0])
+		return
+	}
 	switch {
 	case home[0] && home[1]:
 		g.result = game.Tie
@@ -359,6 +392,30 @@ func (g *Game) Step(in [2]game.Input) {
 		g.result = game.Win(1)
 	case g.Tick >= Limit:
 		g.result = g.furthest()
+	}
+}
+
+// decideSolo judges a solo round after a step: a frog home fills its pad,
+// and either wins or starts again from the bottom; the last frog lost, or
+// the limit, loses.
+func (g *Game) decideSolo(home bool) {
+	if home {
+		f := &g.Frogs[0]
+		g.Filled[padAt(f.X)] = true
+		filled := 0
+		for _, ok := range g.Filled {
+			if ok {
+				filled++
+			}
+		}
+		if filled >= SoloPads {
+			g.result = game.Win(0)
+			return
+		}
+		*f = Frog{Row: Start, X: Half / 2}
+	}
+	if g.Lives <= 0 || g.Tick >= Limit {
+		g.result = game.Beaten
 	}
 }
 
@@ -480,10 +537,16 @@ type frogView struct {
 }
 
 // view is what moves: the things in each lane of the setup, in its order,
-// and the frogs.
+// and the frogs.  In a solo round, it also gives player 0's frogs left
+// and which pads they've filled, of the Need they must; player 1's frog
+// isn't in play.
 type view struct {
-	Lanes [][]thingView `json:"lanes"`
-	Frogs [2]frogView   `json:"frogs"`
+	Lanes  [][]thingView `json:"lanes"`
+	Frogs  [2]frogView   `json:"frogs"`
+	Solo   bool          `json:"solo,omitempty"`
+	Lives  int           `json:"lives,omitempty"`
+	Filled []bool        `json:"filled,omitempty"`
+	Need   int           `json:"need,omitempty"`
 }
 
 // tenth rounds a place on the field to a tenth of a unit, which is all
@@ -508,6 +571,9 @@ func (g *Game) View() any {
 			X: tenth(f.X + float64(p)*Half), Row: f.Row, Out: f.Out > 0,
 			Hop: f.Cool > HopCool/2, Face: f.Face, Best: f.Best,
 		}
+	}
+	if g.solo {
+		v.Solo, v.Lives, v.Filled, v.Need = true, g.Lives, append([]bool(nil), g.Filled[:]...), SoloPads
 	}
 	return v
 }
