@@ -37,6 +37,13 @@ func main() {
 	skipDemo := flag.String("skip-demo", "", "comma-separated keys of games to keep out of attract-mode demos")
 	list := flag.Bool("list", false, "list every game's key and name, and exit")
 	flag.Parse()
+	if flag.NArg() > 0 {
+		// Flags stop at the first argument that isn't one, so anything left
+		// over means some flags may have gone unread.
+		fmt.Fprintf(os.Stderr, "cybermat: unexpected argument %q; it takes only flags\n", flag.Arg(0))
+		flag.Usage()
+		os.Exit(2)
+	}
 
 	if *list {
 		width := 0
