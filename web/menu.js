@@ -1,0 +1,420 @@
+// menu.js runs the screens before a series: the top menu, choosing an
+// opponent, inviting a friend, and choosing the games.  They run wholly in
+// the browser, so moving around them never waits on the network; the
+// server hears only the outcome, as a start.
+//
+// Every screen takes the same keys: the arrows move, OK (Space or Enter)
+// chooses, and back (Shift) goes back a screen.  On the game select, a tap
+// of OK toggles a game, and holding it chooses that game alone.
+//
+// What the menus need of the client, they get from ctl:
+//   games()       the games a series may use, in order of name
+//   renderers     each game's renderer, by key, for its icon
+//   connection()  'cpu', 'host' or 'guest': how we're connected now
+//   ready()       whether the server has said hello
+//   friendHere()  whether a friend has joined us
+//   link()        the invite link for our room, once it has one
+//   status()      what to say about the connection, if anything
+//   notice()      a message to show, if any
+//   toCPU()       connect to play the CPU, if we aren't already
+//   toHost()      open a room for a friend, if we haven't already
+//   start(opts)   start a series with { skill, games }
+//   attract()     ask for an attract-mode demo
+//   copy(text)    put text on the clipboard
+import { W, H, HUD, PLAYER, INK, MUTE, DIM, ACCENT, BG, box, circle, stroke, text } from './style.js';
+
+// HOLD is how long, in ms, OK must be held on a game to choose it alone.
+export const HOLD = 1000;
+
+const TITLE = 'CYBER LAUNDROMAT';
+const TURN = 9000; // ms per turn of an icon
+
+const MODES = [
+  { key: 'classic', label: 'CLASSIC', note: 'Every game on the wall · three in a row takes it' },
+  { key: 'custom', label: 'CUSTOM', note: 'Choose which games fill the wall' },
+];
+const OPPONENTS = [
+  { skill: 0, label: 'CPU · EASY', note: 'Takes it gently' },
+  { skill: 1, label: 'CPU · NORMAL', note: 'A fair fight' },
+  { skill: 2, label: 'CPU · HARD', note: 'Plays to win' },
+  { human: true, label: 'HUMAN', note: 'Invite a friend with a link' },
+];
+
+export function createMenu(ctl) {
+  const m = {
+    // screen is one of attract (waiting for a key, behind any demo), top,
+    // opponent, invite or games.  A guest sees only their own screen.
+    screen: 'attract',
+    stack: [], // the screens to go back to
+    mode: 'classic',
+    skill: 1,
+    focus: { top: 0, opponent: 1, invite: 0, games: 0 },
+    picked: null, // the chosen games' keys, once the games are known
+    // holding is set while OK is held on a game: since when, on which
+    // game, and whether it has already chosen that game alone.
+    holding: null,
+    copied: -Infinity, // when the link was last copied
+    greeted: false, // whether the invite screen has seen our friend arrive
+  };
+
+  function go(screen) {
+    m.stack.push(m.screen);
+    m.screen = screen;
+  }
+
+  function back() {
+    m.screen = m.stack.pop() ?? 'top';
+  }
+
+  // reset goes straight to screen, forgetting the way back.
+  function reset(screen) {
+    m.stack = [];
+    m.screen = screen;
+    m.holding = null;
+  }
+
+  // picked is the chosen games, all of them at first, less any no longer
+  // offered.
+  function picked() {
+    const keys = ctl.games().map(g => g.key);
+    if (!m.picked) m.picked = new Set(keys);
+    for (const k of m.picked) if (!keys.includes(k)) m.picked.delete(k);
+    return m.picked;
+  }
+
+  // onward leaves the opponent screens: classic starts at once, and
+  // custom goes on to choose its games.
+  function onward() {
+    if (m.mode === 'classic') ctl.start({ skill: m.skill, games: [] });
+    else go('games');
+  }
+
+  // cycle moves a focus index by d through n items, wrapping.
+  function cycle(i, d, n) {
+    return (i + d + n) % n;
+  }
+
+  const screens = {
+    attract: { key() { reset('top'); } },
+
+    top: {
+      key(a) {
+        if (a === 'up' || a === 'down') m.focus.top = cycle(m.focus.top, a === 'up' ? -1 : 1, MODES.length);
+        if (a === 'a') {
+          m.mode = MODES[m.focus.top].key;
+          go('opponent');
+        }
+        if (a === 'b' && ctl.connection() === 'cpu') {
+          reset('attract');
+          ctl.attract();
+        }
+      },
+      draw(ctx, t) {
+        const cy = HUD + (H - HUD) / 2;
+        text(ctx, TITLE, W / 2, cy - 150, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
+        text(ctx, 'Nine machines.  Win a game to claim its machine.  Three in a row takes the wall.',
+          W / 2, cy - 92, { size: 17, color: MUTE });
+        list(ctx, MODES, m.focus.top, cy - 20, t);
+        hint(ctx, ctl.connection() === 'cpu' ? '↑ ↓ move · SPACE choose · SHIFT back' : '↑ ↓ move · SPACE choose');
+      },
+    },
+
+    opponent: {
+      key(a) {
+        if (a === 'up' || a === 'down') m.focus.opponent = cycle(m.focus.opponent, a === 'up' ? -1 : 1, OPPONENTS.length);
+        if (a === 'b') back();
+        if (a !== 'a') return;
+        const o = OPPONENTS[m.focus.opponent];
+        if (o.human) {
+          ctl.toHost();
+          m.focus.invite = 0;
+          m.greeted = false;
+          go('invite');
+        } else {
+          m.skill = o.skill;
+          ctl.toCPU();
+          onward();
+        }
+      },
+      draw(ctx, t) {
+        heading(ctx, 'CHOOSE AN OPPONENT', modeLabel());
+        list(ctx, OPPONENTS, m.focus.opponent, 200, t);
+        hint(ctx, '↑ ↓ move · SPACE choose · SHIFT back');
+      },
+    },
+
+    invite: {
+      items() {
+        const copied = performance.now() - m.copied < 1500;
+        return [
+          { label: copied ? 'COPIED' : 'COPY LINK', note: 'Put the invite link on your clipboard', off: !ctl.link() },
+          { label: 'NEXT', note: ctl.friendHere() ? 'Your opponent is here' : 'Once your opponent is here', off: !ctl.friendHere() },
+        ];
+      },
+      key(a) {
+        if (a === 'up' || a === 'down') m.focus.invite = cycle(m.focus.invite, 1, 2);
+        if (a === 'b') {
+          ctl.toCPU();
+          back();
+        }
+        if (a !== 'a') return;
+        if (m.focus.invite === 0 && ctl.link()) {
+          ctl.copy(ctl.link());
+          m.copied = performance.now();
+        }
+        if (m.focus.invite === 1 && ctl.friendHere()) onward();
+      },
+      draw(ctx, t) {
+        // When our friend arrives, the focus moves on to NEXT for them.
+        if (ctl.friendHere() && !m.greeted) {
+          m.greeted = true;
+          m.focus.invite = 1;
+        }
+        heading(ctx, 'INVITE A FRIEND', modeLabel());
+        const link = ctl.link();
+        if (ctl.friendHere()) {
+          text(ctx, 'YOUR OPPONENT IS HERE', W / 2, 220, { size: 26, weight: 700, color: PLAYER[1], blur: 10, spacing: 4 });
+        } else {
+          text(ctx, link ? 'Send your friend this link:' : 'Opening a room…', W / 2, 180, { size: 16, color: MUTE });
+          if (link) {
+            box(ctx, W / 2 - 330, 200, 660, 50, DIM, { width: 1.5, blur: 0 });
+            text(ctx, link, W / 2, 226, { size: 22, weight: 700, color: ACCENT, blur: 6, spacing: 1 });
+          }
+          if (Math.floor(t / 600) % 2 === 0) {
+            text(ctx, 'WAITING FOR YOUR OPPONENT', W / 2, 284, { size: 15, color: MUTE, spacing: 3 });
+          }
+        }
+        list(ctx, this.items(), m.focus.invite, 350, t);
+        hint(ctx, '↑ ↓ move · SPACE choose · SHIFT back');
+      },
+    },
+
+    games: {
+      key(a, down, t) {
+        const items = gameItems(ctl.games());
+        const f = Math.min(m.focus.games, items.length - 1);
+        const it = items[f];
+        if (!down) {
+          if (a === 'a' && m.holding && !m.holding.alone) toggle(m.holding.key);
+          if (a === 'a') m.holding = null;
+          return;
+        }
+        if (['up', 'down', 'left', 'right'].includes(a)) {
+          m.holding = null;
+          m.focus.games = items.indexOf(step(items, it, a));
+        }
+        if (a === 'b') {
+          m.holding = null;
+          back();
+        }
+        if (a !== 'a') return;
+        const chosen = picked();
+        if (it.kind === 'game') m.holding = { at: t, key: it.key, alone: false };
+        if (it.kind === 'all') for (const g of ctl.games()) chosen.add(g.key);
+        if (it.kind === 'none') chosen.clear();
+        if (it.kind === 'start' && chosen.size > 0) {
+          ctl.start({ skill: m.skill, games: ctl.games().map(g => g.key).filter(k => chosen.has(k)) });
+        }
+      },
+      draw(ctx, t) {
+        const games = ctl.games();
+        const items = gameItems(games);
+        const chosen = picked();
+        const f = Math.min(m.focus.games, items.length - 1);
+        if (m.holding && !m.holding.alone && t - m.holding.at >= HOLD) {
+          m.holding.alone = true;
+          chosen.clear();
+          chosen.add(m.holding.key);
+        }
+        heading(ctx, 'CHOOSE THE GAMES', null, 78);
+        text(ctx, `${chosen.size} OF ${games.length}`, W - 40, 124, { align: 'right', size: 14, color: MUTE, spacing: 2 });
+        items.forEach((it, i) => {
+          const focused = i === f;
+          if (it.kind === 'game') {
+            const hold = focused && m.holding?.key === it.key ? m.holding : null;
+            gameCell(ctx, it, chosen.has(it.key), focused, i, t, ctl.renderers[it.key], hold);
+          } else {
+            const off = it.kind === 'start' && chosen.size === 0;
+            button(ctx, it, focused, off, t);
+          }
+        });
+        const it = items[f];
+        if (it?.kind === 'game') {
+          const g = games.find(g => g.key === it.key);
+          text(ctx, `${g.name.toUpperCase()}  ·  ${g.goal}`, W / 2, 548, { size: 15, color: INK, spacing: 2 });
+        }
+        hint(ctx, 'ARROWS move · SPACE toggle · HOLD SPACE for this game alone · SHIFT back');
+      },
+    },
+
+    guest: {
+      key() {},
+      draw(ctx) {
+        heading(ctx, "YOU'VE JOINED A FRIEND", null);
+        text(ctx, 'The host is choosing what to play.', W / 2, 260, { size: 18, color: MUTE });
+        text(ctx, 'WAITING FOR THE HOST', W / 2, 310, { size: 20, weight: 700, color: PLAYER[1], blur: 6, spacing: 3 });
+      },
+    },
+  };
+  screens.attract.draw = (ctx, t) => {
+    const cy = HUD + (H - HUD) / 2;
+    text(ctx, TITLE, W / 2, cy - 40, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
+    if (Math.floor(t / 600) % 2 === 0) {
+      text(ctx, 'INSERT COIN', W / 2, cy + 40, { size: 22, weight: 700, color: ACCENT, blur: 8, spacing: 4 });
+    }
+  };
+
+  function toggle(key) {
+    const chosen = picked();
+    if (chosen.has(key)) chosen.delete(key);
+    else chosen.add(key);
+  }
+
+  function modeLabel() {
+    return MODES.find(x => x.key === m.mode).label;
+  }
+
+  // current is the screen to show: a guest's own, whatever else is set.
+  function current() {
+    return ctl.connection() === 'guest' ? screens.guest : screens[m.screen];
+  }
+
+  // gameItems lays out the game select: a row with select all and clear
+  // all, the games' icons in rows beneath, and start at the bottom.  Each
+  // item has its centre and row, for drawing and for moving between rows.
+  function gameItems(games) {
+    const cols = Math.max(6, Math.ceil(games.length / 4));
+    const cw = Math.min(120, 880 / cols);
+    const items = [
+      { kind: 'all', label: 'SELECT ALL', x: W / 2 - 100, y: 124, row: 0 },
+      { kind: 'none', label: 'CLEAR ALL', x: W / 2 + 100, y: 124, row: 0 },
+    ];
+    const rows = Math.ceil(games.length / cols);
+    games.forEach((g, i) => {
+      const r = Math.floor(i / cols), c = i % cols;
+      const inRow = Math.min(cols, games.length - r * cols);
+      items.push({ kind: 'game', key: g.key, name: g.name, x: W / 2 + (c - (inRow - 1) / 2) * cw, y: 186 + r * 94, row: r + 1 });
+    });
+    items.push({ kind: 'start', label: 'START', x: W / 2, y: 592, row: rows + 1 });
+    return items;
+  }
+
+  return {
+    get screen() { return m.screen; },
+    reset,
+    // key takes an action (up, down, left, right, a or b), whether its key
+    // went down or up, and the time, in ms.  Only the game select cares
+    // about a key coming up.
+    key(a, down, t) {
+      const s = current();
+      if (s === screens.games) s.key(a, down, t);
+      else if (down) s.key(a);
+    },
+    // cancel forgets any hold in progress, as when the page loses focus.
+    cancel() { m.holding = null; },
+    draw(ctx, t) {
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, W, HUD);
+      stroke(ctx, [[0, HUD - 0.5], [W, HUD - 0.5]], DIM, { width: 1, blur: 0 });
+      if (!['attract', 'top'].includes(m.screen) || ctl.connection() === 'guest') {
+        text(ctx, TITLE, 32, HUD / 2, { align: 'left', size: 18, weight: 700, color: PLAYER[0], blur: 8, spacing: 6 });
+      }
+      current().draw(ctx, t);
+      const note = ctl.status() || ctl.notice();
+      if (note) text(ctx, note, W - 32, HUD / 2, { align: 'right', size: 15, color: ACCENT });
+    },
+  };
+}
+
+// step is the item a move in direction a takes the focus to from it:
+// along its row, or to the row above or below, at the item nearest
+// across.  Both wrap around.
+function step(items, it, a) {
+  const rows = Math.max(...items.map(i => i.row)) + 1;
+  if (a === 'left' || a === 'right') {
+    const row = items.filter(i => i.row === it.row);
+    return row[(row.indexOf(it) + (a === 'left' ? -1 : 1) + row.length) % row.length];
+  }
+  const r = (it.row + (a === 'up' ? -1 : 1) + rows) % rows;
+  const row = items.filter(i => i.row === r);
+  return row.reduce((best, i) => Math.abs(i.x - it.x) < Math.abs(best.x - it.x) ? i : best);
+}
+
+function heading(ctx, title, sub, y = 110) {
+  text(ctx, title, W / 2, y, { size: 30, weight: 700, color: INK, spacing: 6 });
+  if (sub) text(ctx, sub, W / 2, y + 34, { size: 14, color: MUTE, spacing: 4 });
+}
+
+function hint(ctx, str) {
+  text(ctx, str, W / 2, H - 18, { size: 13, color: MUTE, spacing: 1 });
+}
+
+// list draws a column of items, each a label over a note, from y down,
+// with the focused one bracketed.  An item marked off is dimmed.
+function list(ctx, items, focus, y, t) {
+  const w = 460, h = 60, gap = 76;
+  items.forEach((it, i) => {
+    const x = W / 2 - w / 2, top = y + i * gap;
+    const focused = i === focus;
+    const color = it.off ? DIM : focused ? PLAYER[0] : INK;
+    box(ctx, x, top, w, h, focused ? PLAYER[0] : DIM, { width: focused ? 2 : 1.5, blur: focused ? 10 : 0 });
+    text(ctx, it.label, W / 2, top + 22, { size: 20, weight: 700, color, blur: focused && !it.off ? 6 : 0, spacing: 4 });
+    text(ctx, it.note, W / 2, top + 45, { size: 13, color: it.off ? DIM : MUTE });
+    if (focused) brackets(ctx, x, top, w, h, PLAYER[0], t);
+  });
+}
+
+function button(ctx, it, focused, off, t) {
+  const w = 170, h = 34, x = it.x - w / 2, y = it.y - h / 2;
+  const color = off ? DIM : focused ? PLAYER[0] : INK;
+  box(ctx, x, y, w, h, focused ? PLAYER[0] : DIM, { width: focused ? 2 : 1.5, blur: focused ? 10 : 0 });
+  text(ctx, it.label, it.x, it.y + 1, { size: 15, weight: 700, color, spacing: 3 });
+  if (focused) brackets(ctx, x, y, w, h, PLAYER[0], t);
+}
+
+// gameCell draws one game on the game select: its icon tumbling behind a
+// little porthole, lit if it's chosen, with its name beneath.  The
+// focused one is bracketed, and while OK is held on it (hold, if set,
+// says since when) a ring fills toward choosing it alone.
+function gameCell(ctx, it, on, focused, i, t, mod, hold) {
+  const r = 28;
+  const color = on ? INK : MUTE;
+  circle(ctx, it.x, it.y, r + 5, on ? MUTE : DIM, { width: 1.5, blur: 0 });
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(it.x, it.y, r, 0, Math.PI * 2);
+  ctx.fillStyle = BG;
+  ctx.fill();
+  ctx.clip();
+  if (!on) ctx.globalAlpha = 0.35;
+  ctx.translate(it.x, it.y);
+  ctx.rotate((t / TURN + i * 0.37) * Math.PI * 2);
+  if (mod?.icon) mod.icon(ctx, r - 6, t, color);
+  else text(ctx, '?', 0, 0, { size: 24, weight: 700, color });
+  ctx.restore();
+  text(ctx, it.name.toUpperCase(), it.x, it.y + r + 17, { size: 11, color: on ? INK : DIM, spacing: 1 });
+  if (focused) {
+    brackets(ctx, it.x - 50, it.y - r - 8, 100, 2 * r + 34, PLAYER[0], t);
+    if (hold) {
+      const k = Math.min(1, (t - hold.at) / HOLD);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(it.x, it.y, r + 5, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2);
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 4;
+      ctx.shadowColor = ACCENT;
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+// brackets marks a box's corners, breathing, as the wall's cursor does.
+function brackets(ctx, x, y, w, h, color, t) {
+  const pad = 6 + 2 * Math.sin(t / 220), len = 16;
+  const l = x - pad, r = x + w + pad, tp = y - pad, b = y + h + pad;
+  for (const [px, py, dx, dy] of [[l, tp, 1, 1], [r, tp, -1, 1], [l, b, 1, -1], [r, b, -1, -1]]) {
+    stroke(ctx, [[px + dx * len, py], [px, py], [px, py + dy * len]], color, { width: 2.5, blur: 10 });
+  }
+}

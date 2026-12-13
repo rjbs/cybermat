@@ -1,7 +1,9 @@
 // The browser side: sends button states to the server and draws what it
-// sends back.  The series around the games (title, round cards, the HUD,
+// sends back.  The series around the games (round cards, the HUD,
 // results) is drawn here; each game's own view is drawn by its module in
-// games/, which exports draw(ctx, view, frame).
+// games/, which exports draw(ctx, view, frame).  The menus before a
+// series run here alone, in menu.js, and only their outcome goes to the
+// server.
 //
 // Besides the view, a renderer's frame carries the round's setup (what
 // holds all round, if the game sends one) and its recent events, each
@@ -15,6 +17,7 @@
 import * as sound from './sound.js';
 import * as net from './netstats.js';
 import { drawWall } from './wall.js';
+import { createMenu } from './menu.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
   backdrop, scanlines, text, box, solid, stroke, explosion,
@@ -31,9 +34,10 @@ const TITLE = 'Cyber Laundromat';
 // AFTERMATH is how long, in ms, a round's end plays out before its result
 // card appears.
 const AFTERMATH = 1600;
-// ATTRACT_IDLE is how long, in ms, the title may sit untouched before an
-// attract-mode demo begins.
-const ATTRACT_IDLE = 20000;
+// MENU_IDLE and OVER_IDLE are how long, in ms, the menus and the end of a
+// series may sit untouched before an attract-mode demo begins.
+const MENU_IDLE = 60000;
+const OVER_IDLE = 20000;
 // RECENT is how long, in ms, an event is kept for renderers and effects.
 const RECENT = 1600;
 
@@ -44,6 +48,8 @@ const ctx = canvas.getContext('2d');
 const view = {
   status: 'Connecting…', notice: '',
   hello: null, me: 0, names: ['YOU', 'CPU'],
+  known: null, // the last hello, kept across reconnecting, for the games
+  code: null, // our room's code, while we wait for a friend
   state: null,
   endedAt: null, // when the round in its result phase ended
   idleSince: 0, // when anything last happened, for starting a demo
@@ -60,15 +66,12 @@ let mode = new URLSearchParams(location.search).get('room')
   ? { room: new URLSearchParams(location.search).get('room') }
   : { cpu: true };
 let switching = false;
+// lastStart is the last series asked for, for a rematch, and pendingStart
+// one asked for while connecting, to be sent once we're connected.
+let lastStart = null, pendingStart = null;
 
 function send(msg) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-}
-
-function showInvite(code) {
-  $('invite').hidden = !code;
-  $('copy-link').textContent = 'Copy';
-  if (code) $('invite-link').value = `${location.origin}/?room=${code}`;
 }
 
 function setRoomInURL(code) {
@@ -80,30 +83,26 @@ function setRoomInURL(code) {
 
 const handlers = {
   hello(m) {
-    view.hello = m;
+    view.hello = view.known = m;
     view.me = m.player;
     view.names = m.player === 0 ? ['YOU', m.opponent] : [m.opponent, 'YOU'];
     view.notice = mode.cpu ? view.notice : '';
-    view.status = m.vsCPU ? 'Space to start' : 'Opponent here — Space to start';
-    showInvite(null);
-
-    const only = $('only');
-    const chosen = only.value;
-    only.replaceChildren(new Option('Random machines', ''));
-    for (const g of playable(m)) only.add(new Option(`Only ${g.name}`, g.key));
-    only.value = chosen;
-    for (const id of ['skill', 'only']) $(id).disabled = !m.host;
-    $('settings-note').hidden = m.host;
-    $('skill-label').hidden = !m.vsCPU;
+    view.status = '';
+    view.code = null;
 
     for (const g of m.games) {
       import(`./games/${g.key}.js`).then(mod => { renderers[g.key] = mod; });
     }
+    if (pendingStart) {
+      send({ type: 'start', ...pendingStart });
+      pendingStart = null;
+    } else if (mode.cpu && menu.screen === 'attract') {
+      send({ type: 'attract' });
+    }
   },
   room(m) {
-    view.status = 'Waiting for your opponent…';
-    view.notice = 'Send them the link below.';
-    showInvite(m.code);
+    view.status = '';
+    view.code = m.code;
   },
   state(m) {
     if (m.phase !== view.state?.phase || m.demo !== view.state?.demo) view.idleSince = performance.now();
@@ -132,8 +131,7 @@ function connect() {
     handlers[m.type]?.(m);
   };
   ws.onclose = () => {
-    Object.assign(view, { state: null, hello: null });
-    showInvite(null);
+    Object.assign(view, { state: null, hello: null, code: null });
     // An intended switch reconnects at once in the new mode.  Anything else
     // (opponent left, bad link, server restart) falls back to the CPU.
     if (switching) {
@@ -144,34 +142,70 @@ function connect() {
     if (!mode.cpu) {
       mode = { cpu: true };
       setRoomInURL(null);
+      menu.reset('top');
     }
     view.status = 'Reconnecting…';
     setTimeout(connect, 1000);
   };
 }
 
+// switchTo drops the connection and makes a new one in the new mode.  We
+// count as unconnected at once, so that a start asked for straight after
+// waits for the new connection rather than going down the old one.
 function switchTo(newMode) {
   mode = newMode;
   setRoomInURL(null);
   view.notice = '';
   view.status = 'Connecting…';
+  view.hello = null;
   switching = true;
   ws.close();
 }
 
+// copyText puts str on the clipboard.  The clipboard API is offered only
+// to secure pages, which a friend game over a LAN address usually isn't,
+// so there it falls back to the old way, copying from a hidden textarea.
+function copyText(str) {
+  if (window.isSecureContext && navigator.clipboard) {
+    navigator.clipboard.writeText(str).catch(() => {});
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = str;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.append(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+}
+
+const menu = createMenu({
+  games: () => view.known ? playable(view.known) : [],
+  renderers,
+  connection: () => mode.cpu ? 'cpu' : mode.host ? 'host' : 'guest',
+  friendHere: () => !!view.hello && !view.hello.vsCPU,
+  link: () => view.code ? `${location.origin}/?room=${view.code}` : null,
+  status: () => view.status,
+  notice: () => view.notice,
+  toCPU() { if (!mode.cpu) switchTo({ cpu: true }); },
+  toHost() { if (!mode.host) switchTo({ host: true }); },
+  start: startSeries,
+  attract: () => send({ type: 'attract' }),
+  copy: copyText,
+});
+
+// startSeries asks for a series, with { skill, games }, now if we're
+// connected and otherwise once we are.
+function startSeries(opts) {
+  lastStart = opts;
+  view.notice = '';
+  if (view.hello) send({ type: 'start', ...opts });
+  else pendingStart = opts;
+}
+
 connect();
 setInterval(() => net.ping(send), 1000);
-
-$('play-cpu').addEventListener('click', e => { e.currentTarget.blur(); switchTo({ cpu: true }); });
-$('play-friend').addEventListener('click', e => { e.currentTarget.blur(); switchTo({ host: true }); });
-$('copy-link').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText($('invite-link').value);
-    $('copy-link').textContent = 'Copied';
-  } catch {
-    $('invite-link').select();
-  }
-});
 // toggleFullScreen puts the board, and nothing else on the page, on the
 // whole screen, or takes it back off.  Safari before 16.4 knows only the
 // webkit-prefixed calls.
@@ -182,11 +216,6 @@ function toggleFullScreen() {
   } else {
     (stage.requestFullscreen ?? stage.webkitRequestFullscreen).call(stage);
   }
-}
-$('full-screen').addEventListener('click', e => { e.currentTarget.blur(); toggleFullScreen(); });
-
-for (const sel of document.querySelectorAll('select')) {
-  sel.addEventListener('change', () => sel.blur());
 }
 
 function setHeld(next) {
@@ -211,13 +240,16 @@ addEventListener('keydown', e => {
     return;
   }
   view.idleSince = performance.now();
-  // Any key but those above ends a demo and goes back to the title, and
-  // does nothing else, so the key that stops it doesn't also start a
-  // series.
+  // Any key but those above ends a demo and goes to the top menu, and
+  // does nothing else, so the key that stops it doesn't also choose
+  // something there.
   if (view.state?.demo) {
     e.preventDefault();
     sound.unlock();
-    if (!e.repeat) send({ type: 'lobby' });
+    if (!e.repeat) {
+      send({ type: 'lobby' });
+      menu.reset('top');
+    }
     return;
   }
   const k = KEYMAP[e.code];
@@ -225,18 +257,37 @@ addEventListener('keydown', e => {
   e.preventDefault();
   sound.unlock();
   if (e.repeat) return;
+  if (inMenus()) {
+    menu.key(k, true, performance.now());
+    return;
+  }
   setHeld(held | BUTTONS[k]);
-  const phase = view.state?.phase;
-  if (k === 'a' && view.hello && (phase === 'lobby' || phase === 'over')) {
-    view.notice = '';
-    send({ type: 'start', skill: +$('skill').value, games: $('only').value ? [$('only').value] : [] });
+  // At the end of a series, OK asks for a rematch, with the same settings,
+  // and back (for the host, whose settings they are) goes to the menus.
+  if (view.state?.phase === 'over') {
+    if (k === 'a') startSeries(lastStart ?? {});
+    if (k === 'b' && view.hello?.host) {
+      send({ type: 'lobby' });
+      menu.reset('top');
+    }
   }
 });
 addEventListener('keyup', e => {
   const k = KEYMAP[e.code];
-  if (k) setHeld(held & ~BUTTONS[k]);
+  if (!k) return;
+  if (inMenus()) menu.key(k, false, performance.now());
+  setHeld(held & ~BUTTONS[k]);
 });
-addEventListener('blur', () => setHeld(0));
+addEventListener('blur', () => {
+  setHeld(0);
+  menu.cancel();
+});
+
+// inMenus is whether the menus have the keys: while we're connecting,
+// and whenever neither a series nor a demo is running.
+function inMenus() {
+  return !view.state || (view.state.phase === 'lobby' && !view.state.demo);
+}
 
 // --- drawing -------------------------------------------------------------
 
@@ -256,14 +307,16 @@ function seats() {
   return view.state?.demo ? { me: -1, names: view.state.names ?? ['CPU', 'CPU'] } : { me: view.me, names: view.names };
 }
 
-// idleCheck asks for an attract-mode demo once the title, or the end of a
-// series, has sat untouched for ATTRACT_IDLE ms.  Only against the CPU: a
-// friend may be about to press start.
+// idleCheck asks for an attract-mode demo once the menus have sat
+// untouched for MENU_IDLE ms, or the end of a series for OVER_IDLE.  Only
+// against the CPU: a friend may be about to press start, or to join.
 function idleCheck() {
   const phase = view.state?.phase;
-  if (!mode.cpu || !view.hello || view.state?.demo || (phase !== 'lobby' && phase !== 'over')) return;
-  if (performance.now() - view.idleSince < ATTRACT_IDLE) return;
+  if (!mode.cpu || !view.hello || view.state?.demo) return;
+  const wait = phase === 'over' ? OVER_IDLE : phase === 'lobby' && menu.screen !== 'attract' ? MENU_IDLE : null;
+  if (wait === null || performance.now() - view.idleSince < wait) return;
   view.idleSince = performance.now();
+  menu.reset('attract');
   send({ type: 'attract' });
 }
 
@@ -437,21 +490,7 @@ function drawOver(st) {
   text(ctx, how[0], W - 112, cy - 30, { size: 20, weight: 700, color: INK, spacing: 3 });
   text(ctx, how[1], W - 112, cy, { size: 20, weight: 700, color: INK, spacing: 3 });
   text(ctx, 'Space for a rematch', W - 112, cy + 44, { size: 14, color: MUTE });
-}
-
-function drawTitle() {
-  const cy = HUD + AREA.h / 2;
-  text(ctx, TITLE.toUpperCase(), W / 2, cy - 110, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
-  text(ctx, 'Nine machines.  Win a game to claim its machine.  Three in a row takes the wall.',
-    W / 2, cy - 50, { size: 17, color: MUTE });
-  const games = view.hello ? playable(view.hello) : [];
-  games.forEach((g, i) => {
-    const col = i % 3, row = Math.floor(i / 3);
-    text(ctx, g.name.toUpperCase(), W / 2 + (col - 1) * 220, cy + 4 + row * 28, { size: 14, color: INK, spacing: 3 });
-  });
-  const y = cy + 40 + Math.ceil(games.length / 3) * 28;
-  text(ctx, view.status, W / 2, y, { size: 20, weight: 700, color: PLAYER[1], blur: 6 });
-  if (view.notice) text(ctx, view.notice, W / 2, y + 34, { size: 16, color: ACCENT });
+  if (view.hello?.host) text(ctx, 'Shift for the menu', W - 112, cy + 66, { size: 14, color: MUTE });
 }
 
 function frame() {
@@ -460,7 +499,7 @@ function frame() {
   backdrop(ctx, W, H);
   const st = view.state;
   if (!st || st.phase === 'lobby') {
-    drawTitle();
+    menu.draw(ctx, performance.now());
   } else {
     const live = st.phase === 'play';
     // For a moment after a round ends, the game stays bright, and its

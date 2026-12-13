@@ -23,17 +23,6 @@
   #stage:fullscreen canvas { width: min(100vw, 150vh); border-radius: 0; box-shadow: none; }
   #stage:-webkit-full-screen { width: 100vw; height: 100vh; background: #000; }
   #stage:-webkit-full-screen canvas { width: min(100vw, 150vh); border-radius: 0; box-shadow: none; }
-  .panel { width: min(960px, 100%); display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 18px; }
-  label { display: flex; gap: 8px; align-items: center; color: var(--mute); }
-  select { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; font: inherit; font-size: 16px; min-height: 44px; }
-  button { background: transparent; color: var(--p1); border: 1px solid var(--p1); border-radius: 4px; padding: 8px 16px; font: inherit; font-weight: 600; letter-spacing: 0.08em; min-height: 44px; cursor: pointer; }
-  button:hover { background: rgb(60 207 230 / .1); }
-  select:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; }
-  #invite { display: flex; gap: 8px; flex: 1 1 320px; }
-  #invite[hidden], [hidden] { display: none; }
-  #invite-link { flex: 1; min-width: 0; background: var(--field); color: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; font: inherit; font-size: 16px; }
-  select:disabled { opacity: .5; }
-  #settings-note { margin: 0; align-self: center; color: var(--mute); }
   .help { width: min(960px, 100%); color: var(--mute); max-width: 70ch; align-self: center; }
   .help b { color: var(--ink); }
 </style>
@@ -42,42 +31,19 @@
 <h1>Cyber Laundromat</h1>
 <div id="stage"><canvas id="board"></canvas></div>
 
-<div class="panel">
-  <button id="play-cpu">Play the CPU</button>
-  <button id="play-friend">Play a friend</button>
-  <button id="full-screen">Full screen</button>
-  <div id="invite" hidden>
-    <input id="invite-link" readonly aria-label="Invite link">
-    <button id="copy-link">Copy</button>
-  </div>
-</div>
-
-<div class="panel">
-  <label>Games
-    <select id="only">
-      <option value="" selected>Random machines</option>
-    </select>
-  </label>
-  <label id="skill-label">CPU skill
-    <select id="skill">
-      <option value="0">easy</option>
-      <option value="1" selected>normal</option>
-      <option value="2">hard</option>
-    </select>
-  </label>
-  <p id="settings-note" hidden>Your opponent's settings are used.</p>
-</div>
-
 <div class="help">
   <p>
-    The machine wall: nine washing machines, each running a game behind its glass.  Against the CPU you pick first, and after that the loser of the last round picks the
-    next machine; win its game to claim it.  Three in a row takes the
-    wall, or the most machines if it fills.
-    Each round opens with its goal and controls.
+    Everything happens on the board.  <b>Classic</b> fills a wall of nine
+    washing machines with every game; <b>Custom</b> lets you choose which.
+    Play the CPU, or invite a friend with a link.  Pick a machine, win its
+    game to claim it, and three in a row takes the wall.  Against the CPU
+    you pick first; after that, the loser of each round picks.
   </p>
   <p>
-    <b>Arrows</b> or <b>WASD</b> move · <b>Space</b> (or Z) is the main button · <b>Shift</b> (or X) is the second ·
-    <b>M</b> sound on/off · <b>F</b> full screen · <b>~</b> network figures. Settings apply from the next series.
+    <b>Arrows</b> or <b>WASD</b> move · <b>Space</b> (or Enter, Z) is the
+    main button, and OK in the menus · <b>Shift</b> (or X) is the second,
+    and back in the menus · <b>M</b> sound on/off · <b>F</b> full screen ·
+    <b>~</b> network figures.
   </p>
 </div>
 
