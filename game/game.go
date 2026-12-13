@@ -148,6 +148,9 @@ type Info struct {
 	Name     string `json:"name"`     // shown to players
 	Goal     string `json:"goal"`     // one word or so, shown as the round starts
 	Controls string `json:"controls"` // a line of help
+	Original string `json:"original"` // the game it's after, with maker and year: "Pong (Atari, 1972)"
+	HowTo    string `json:"howTo"`    // a few sentences on how to play, for the gallery
+	About    string `json:"about"`    // a few sentences about the original, for the gallery
 
 	// Limit is the most ticks a round may last.  A game should decide on
 	// its own before then; if it hasn't, the round is a tie.

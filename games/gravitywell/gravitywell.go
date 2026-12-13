@@ -63,6 +63,9 @@ var Info = game.Info{
 	Name:     "Gravity Well",
 	Goal:     "Destroy!",
 	Controls: "←/→ rotate · ↑ thrust · Z fire",
+	Original: "Spacewar! (MIT, 1962)",
+	HowTo:    "Two ships orbit a star whose gravity pulls on everything, torpedoes included. Turn, burn your little fuel, and fire your few torpedoes: one hit destroys a ship, and so does touching the star. The edges wrap around. After thirty seconds the well collapses and pulls harder; if no one has been destroyed at the limit, the ship nearer the star loses.",
+	About:    "Spacewar! was written in 1962 on a DEC PDP-1 at MIT by Steve Russell and a circle of fellow students and hackers. Two players' ships duel around a star whose gravity pulls on both, with limited fuel and torpedoes. Among the very first video games, it was copied to computers across the country and inspired the first coin-operated video games.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

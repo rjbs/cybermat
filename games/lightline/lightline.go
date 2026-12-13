@@ -38,6 +38,9 @@ var Info = game.Info{
 	Name:     "Lightline",
 	Goal:     "Outlast!",
 	Controls: "↑/↓/←/→ turn your cycle",
+	Original: "Tron (Bally Midway, 1982)",
+	HowTo:    "Your cycle never stops, and leaves a solid wall of light behind it. Running into a wall, either trail, or the other cycle loses, so steer to make your rival crash first; if you both crash at once, it's a tie. The cycles speed up as the round goes on, and after fifteen seconds the arena's edge starts closing in, one ring at a time.",
+	About:    "Tron was Bally Midway's 1982 arcade game based on the Disney film of the same year. It strung together four sub-games drawn from the movie, one of them the light-cycle race, in which each rider trails a wall and tries to box the other in. The light-cycle duel has been copied countless times since.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

@@ -60,6 +60,9 @@ var Info = game.Info{
 	Name:     "Skyline",
 	Goal:     "Lob!",
 	Controls: "←/→ aim, ↑/↓ power, Z throw",
+	Original: "Gorillas (QBasic, 1991)",
+	HowTo:    "You and your rival stand on rooftops at opposite ends of a city and lob charges at each other, both at once rather than taking turns. Set the angle and the power, and allow for the wind. A charge that lands close enough to your rival wins; one that hits a building blasts a hole in it. If time runs out, whoever's nearest miss came closest wins.",
+	About:    "Gorillas was a sample program that came with QBasic in MS-DOS 5.0, in 1991. Two gorillas atop a city skyline take turns throwing exploding bananas, each player typing in an angle and a velocity and allowing for the wind. Because it shipped with DOS, it was played on countless school and office PCs, and its source code invited tinkering.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

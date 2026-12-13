@@ -58,6 +58,9 @@ var Info = game.Info{
 	Name:     "Gridlock",
 	Goal:     "Collect!",
 	Controls: "↑ lane in · ↓ lane out (at the gaps) · Z gas · X brake",
+	Original: "Car Wars (Texas Instruments, 1981)",
+	HowTo:    "You and your rival drive the same nested lanes in opposite directions, so you come at each other head on. Every dot you drive over is yours. You can change lanes only at the gaps in the middle of each side: queue the move and it's made at the next one. A crash stalls you both, the longer the faster you were going, so brake before a head-on. More dots after thirty seconds wins.",
+	About:    "Car Wars was a 1981 cartridge from Texas Instruments for its TI-99/4A home computer. You drive around a set of concentric tracks, collecting dots and changing lanes at the gaps, while a computer car circles the other way trying to run into you. It belongs to the family of dot-collecting driving games begun by Sega's arcade Head On.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

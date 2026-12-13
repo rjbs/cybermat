@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"cybermat/game"
 )
@@ -41,4 +42,28 @@ func TestWithout(t *testing.T) {
 	checkWithout(t, "all", abc, abc, []string{})
 	checkWithout(t, "unknown key", abc, []string{"d"}, nil)
 	checkWithout(t, "the same twice", abc, []string{"a", "a"}, nil)
+}
+
+// checkGallery checks that a game has gallery text, none of it longer
+// than max characters.
+func checkGallery(t *testing.T, info game.Info, max int) {
+	t.Helper()
+	for _, f := range []struct{ name, text string }{
+		{"Original", info.Original},
+		{"HowTo", info.HowTo},
+		{"About", info.About},
+	} {
+		switch n := utf8.RuneCountInString(f.text); {
+		case n == 0:
+			t.Errorf("%s: no %s", info.Key, f.name)
+		case n > max:
+			t.Errorf("%s: %s is %d characters, more than %d", info.Key, f.name, n, max)
+		}
+	}
+}
+
+func TestGallery(t *testing.T) {
+	for _, info := range All {
+		checkGallery(t, info, 520)
+	}
 }

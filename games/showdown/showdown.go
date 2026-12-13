@@ -71,6 +71,9 @@ var Info = game.Info{
 	Name:     "Showdown",
 	Goal:     "Draw!",
 	Controls: "↑/↓/←/→ move, X aims up/level/down, Z fires",
+	Original: "Gun Fight (Midway, 1975)",
+	HowTo:    "Each gunfighter keeps to their own third of the arena, with cover between that loses a block to every hit. Bullets glance off the top and bottom walls, so aim up or down to shoot around it. You have six shots, one in flight at a time, then a pause to reload. The first hit wins. After twenty seconds the cover crumbles, bullets speed up, and you may advance.",
+	About:    "Gun Fight was Midway's 1975 adaptation of Taito's Western Gun, and is often cited as the first arcade game run by a microprocessor. Two cowboys face off across the screen with cacti and wagons between them, each with a limited supply of bullets, and shots can ricochet off the top and bottom edges.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

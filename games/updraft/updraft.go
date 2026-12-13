@@ -65,6 +65,9 @@ var Info = game.Info{
 	Name:     "Updraft",
 	Goal:     "Unseat!",
 	Controls: "Tap Z to flap · ←/→ steer · strike from above",
+	Original: "Joust (Williams, 1982)",
+	HowTo:    "Tap to beat your mount's wings and rise; holding the button does nothing. When you meet your rival, the higher lance unseats the lower and scores, and level lances glance off. Sinking into the lava gives your rival the point. First to three points wins; after thirty seconds the leader wins, or if it's level, the next point does.",
+	About:    "Joust was a 1982 Williams arcade game designed by John Newcomer. Knights riding an ostrich and a stork flap over a lava pit, unseating enemy riders by meeting them from above. Two players can fight side by side or against each other, and its flapping, one press for one wingbeat, made it like nothing else in the arcade.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

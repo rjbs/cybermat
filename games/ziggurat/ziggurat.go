@@ -97,6 +97,9 @@ var Info = game.Info{
 	Name:     "Ziggurat",
 	Goal:     "Paint!",
 	Controls: "two arrows hop: ↓+← down-left, ↑+→ up-right · hold one, tap the other",
+	Original: "Q*bert (Gottlieb, 1982)",
+	HowTo:    "Hop diagonally around a pyramid of twenty-eight cubes. Landing on a blank cube paints it your color; landing on your rival's wipes it, and a second landing takes it. Hop off the edge and you fall, unless a disc is there to carry you up. Mind the sparks, the chaser and the reverter. After thirty seconds more cubes wins; all twenty-eight wins at once. Alone, paint them all with three lives.",
+	About:    "Q*bert was a 1982 Gottlieb arcade game created by Warren Davis and Jeff Lee. Its orange hero hops around a pyramid of cubes, changing their colors while dodging Coily the snake and bouncing balls, and can escape on spinning discs. Its isometric look, diagonal controls and comic-strip cursing made it a hit and an icon of the early 1980s.",
 	Limit:    Limit,
 	Solo:     true,
 	New: func(seed uint64, opt game.Options) game.Game {

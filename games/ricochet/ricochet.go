@@ -1,5 +1,5 @@
-// Package ricochet is Ricochet, a brick-breaking duel after Breakout
-// (Atari, 1976) and the games that followed it.
+// Package ricochet is Ricochet, a brick-breaking duel after Arkanoid
+// (Taito, 1986), and Breakout (Atari, 1976) before it.
 //
 // Each player has their own half of the screen and the same wall of
 // bricks, a paddle at the bottom and a ball resting on it, to be launched.
@@ -113,6 +113,9 @@ var Info = game.Info{
 	Name:     "Ricochet",
 	Goal:     "Clear!",
 	Controls: "←/→ move · Z launch, and fire the laser",
+	Original: "Arkanoid (Taito, 1986)",
+	HowTo:    "Launch the ball from your paddle and break your wall of bricks; where the ball meets the paddle sets its angle. Some bricks take two hits, and amber ones can't be broken and needn't be. Catch falling capsules for a wider paddle, three balls, or a laser. Every few bricks you break adds a junk brick to your rival's wall. First to clear the wall wins. Alone, clear it with three balls.",
+	About:    "Arkanoid was Taito's 1986 arcade take on Atari's Breakout of 1976. You steer the Vaus, a spacecraft serving as a paddle, to knock out walls of bricks, catching the capsules that fall from them for powers such as a wider paddle, a laser, or a ball split in three. It revived the brick-breaking game and set the pattern most later ones followed.",
 	Limit:    Limit,
 	Solo:     true,
 	Halves:   true,

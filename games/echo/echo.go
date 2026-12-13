@@ -101,6 +101,9 @@ var Info = game.Info{
 	Name:     "Echo",
 	Goal:     "Repeat!",
 	Controls: "arrows play the pads",
+	Original: "Simon (Milton Bradley, 1978)",
+	HowTo:    "Watch and listen as the four pads play a sequence, then play it back on your own pads, both of you at once. You see how far your rival has got, never which pads they pressed. A wrong press or a slow one puts you out. The sequence starts at four notes and grows by one, and gets faster, each time; outlast your rival to win.",
+	About:    "Simon was an electronic game released by Milton Bradley in 1978, invented by Ralph Baer and Howard Morrison. Its four colored buttons each sound a tone, and the player must repeat an ever-longer sequence of them. It was a big hit and a lasting one. Baer had earlier designed the Magnavox Odyssey, the first home video game console.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

@@ -1,5 +1,6 @@
 // Package coolant is Coolant, a pipe-laying race after Pipe Dream
-// (LucasArts, 1989).
+// (The Assembly Line, 1989), published
+// in North America by Lucasfilm Games.
 //
 // Each player has a grid with a coolant source in it, laid out alike, and
 // both are dealt the same pipe pieces in the same order.  After a
@@ -76,6 +77,9 @@ var Info = game.Info{
 	Name:     "Coolant",
 	Goal:     "Route!",
 	Controls: "arrows move, Z lays the next pipe",
+	Original: "Pipe Dream (The Assembly Line, 1989)",
+	HowTo:    "Lay pipe on your grid leading away from the coolant source, from the same pieces your rival is dealt. After a countdown the coolant starts to flow, faster as the round goes on, and your run ends when it reaches an open end. The longer run wins, a cross filled both ways counting twice. Alone, lay a pipe thirteen pieces long before the coolant spills.",
+	About:    "Pipe Mania was developed by The Assembly Line and released in 1989 for home computers, and came to North America from Lucasfilm Games as Pipe Dream. You place randomly dealt pipe pieces on a grid to build a route for the oncoming flooz before it spills out. It was ported to many systems and widely imitated.",
 	Limit:    Limit,
 	Solo:     true,
 	Halves:   true,

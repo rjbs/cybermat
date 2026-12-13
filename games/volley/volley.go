@@ -38,6 +38,9 @@ var Info = game.Info{
 	Name:     "Volley",
 	Goal:     "Score!",
 	Controls: "↑/↓ move your paddle",
+	Original: "Pong (Atari, 1972)",
+	HowTo:    "Move your paddle up and down to keep the ball from getting past your end of the court, and get it past your rival's. Where the ball meets your paddle sets the angle it leaves at. First to three points wins. After thirty seconds the player ahead wins; if it's level, the next point decides it.",
+	About:    "Pong was Atari's first arcade game, built in 1972 by Allan Alcorn as a training exercise set by Nolan Bushnell. Its simple table tennis made it a hit in bars, and its success launched the arcade video game industry, followed by a home version and a flood of imitators.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

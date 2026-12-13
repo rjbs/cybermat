@@ -52,6 +52,9 @@ var Info = game.Info{
 	Name:     "Tank Duel",
 	Goal:     "Hit!",
 	Controls: "←/→ turn, ↑ drive, ↓ back up, Z fire",
+	Original: "Combat (Atari, 1977)",
+	HowTo:    "Drive your tank around the walled arena and shell your rival. You can have one shell in flight at a time, and it ricochets off walls and blocks, so bank your shots around cover. Each hit scores and sends the tank spinning; first to three hits wins. After thirty seconds the leader wins, or if it's level, the next hit does.",
+	About:    "Combat was one of the launch titles for the Atari Video Computer System, later the Atari 2600, in 1977, and came packed in with the console for years. Its two-player tank, biplane and jet battles grew out of Tank, an arcade game from Atari's Kee Games label, and some of its tank variants had shells that bounce off the walls.",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

@@ -17,6 +17,9 @@ var Info = game.Info{
 	Name:     "Circuit Duel",
 	Goal:     "Take over!",
 	Controls: "←/→ pick a side · ↑/↓ move · Z fire a pulse",
+	Original: "Paradroid (Hewson, 1985)",
+	HowTo:    "Twelve cells run down the middle between two banks of wiring, and you have five pulses to fire into yours. A pulse that reaches a cell paints it your color, and when the clock runs out, more cells wins. Forks split a pulse, AND gates need both inputs, latches stay lit once powered, and an inverter hands the cell to your rival. Whoever is behind in the series picks a side.",
+	About:    "Paradroid, by Andrew Braybrook, was published by Hewson for the Commodore 64 in 1985. You pilot an influence device through a fleet of ships overrun by robots, taking droids over by beating them at a transfer game: a timed tug-of-war of pulses fired through circuits to claim a central column. It's one of the best-remembered games on the C64.",
 	Limit:    (engine.ChooseTicks + engine.RoundTicks + engine.TickHz) * ratio,
 	New: func(seed uint64, opt game.Options) game.Game {
 		// The player trailing in the series picks the side; if level,

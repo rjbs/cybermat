@@ -84,6 +84,9 @@ var Info = game.Info{
 	Name:     "Pest Control",
 	Goal:     "Kick!",
 	Controls: "←/→ run · Z jump · bump pests from below, then kick them",
+	Original: "Mario Bros. (Nintendo, 1983)",
+	HowTo:    "Pests crawl down through the ledges, and touching one upright downs you. Jump into a ledge from below to flip the pest on it, then touch it while it's helpless to kick it away for a point. Bump under your rival to knock them silly, or strike the pulse block to bump every ledge at once. First to five points wins. Alone, kick three pests before you lose three lives or run out of time.",
+	About:    "Mario Bros. was a 1983 Nintendo arcade game by Shigeru Miyamoto and Gunpei Yokoi, and the first to star Mario and his brother Luigi together. As plumbers in the sewers, they flip turtles, crabs and flies onto their backs by bumping the floor beneath them, then kick them away. Two players share the screen, helping or hindering each other, and a POW block shakes every floor at once.",
 	Limit:    Limit,
 	Solo:     true,
 	New: func(seed uint64, opt game.Options) game.Game {
