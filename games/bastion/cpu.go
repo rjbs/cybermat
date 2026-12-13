@@ -77,8 +77,8 @@ func (c *CPU) Think(gg game.Game) game.Input {
 	case dy > c.skill.dead:
 		in.Held |= game.Down
 	}
-	if in.Held == 0 && pl.pickBase(false) >= 0 {
-		in.Pressed = game.A
+	if in.Held == 0 && pl.pickBase(pl.near()) >= 0 {
+		in.Pressed = [2]game.Buttons{game.A, game.B}[pl.near()]
 		c.claim(pl)
 		c.target, c.wait = 0, c.skill.react
 	}
@@ -107,7 +107,7 @@ func (c *CPU) find(pl *Player) (Missile, bool) {
 
 // claim marks every missile the shot about to be fired should catch.
 func (c *CPU) claim(pl *Player) {
-	b := pl.pickBase(false)
+	b := pl.pickBase(pl.near())
 	t := math.Hypot(pl.CX-BaseX[b], pl.CY-(Ground-BaseH))/ShotSpeed + BlastGrow/2
 	for _, m := range pl.Missiles {
 		if math.Hypot(m.X+m.VX*t-pl.CX, m.Y+m.VY*t-pl.CY) < BlastR*0.75 {

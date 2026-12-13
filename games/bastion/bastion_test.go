@@ -71,11 +71,12 @@ func fireFrom(t *testing.T, name string, x float64, bases [2]bool, ammo [2]int, 
 
 func TestFire(t *testing.T) {
 	up, full := [2]bool{true, true}, [2]int{5, 5}
-	fireFrom(t, "A, near left", 100, up, full, game.A, 0)
-	fireFrom(t, "A, near right", 300, up, full, game.A, 1)
-	fireFrom(t, "B, far", 100, up, full, game.B, 1)
-	fireFrom(t, "A, near is empty", 100, up, [2]int{0, 5}, game.A, 1)
-	fireFrom(t, "B, far is razed", 100, [2]bool{true, false}, full, game.B, 0)
+	fireFrom(t, "A, the left base", 100, up, full, game.A, 0)
+	fireFrom(t, "A, the left base even aiming right", 400, up, full, game.A, 0)
+	fireFrom(t, "B, the right base", 400, up, full, game.B, 1)
+	fireFrom(t, "B, the right base even aiming left", 100, up, full, game.B, 1)
+	fireFrom(t, "A, the left base empty", 100, up, [2]int{0, 5}, game.A, 1)
+	fireFrom(t, "B, the right base razed", 400, [2]bool{true, false}, full, game.B, 0)
 	fireFrom(t, "nothing left", 100, [2]bool{true, false}, [2]int{0, 5}, game.A, -1)
 }
 

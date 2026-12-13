@@ -81,7 +81,7 @@ var Info = game.Info{
 	Key:      "bastion",
 	Name:     "Bastion",
 	Goal:     "Defend!",
-	Controls: "arrows aim, Space fires from the near base, Shift from the far one",
+	Controls: "arrows aim, Space fires from the left base, Shift from the right",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
@@ -280,15 +280,16 @@ func crossSpeed(held int) float64 {
 	return CrossMin + (CrossMax-CrossMin)*min(1, float64(held)/CrossRamp)
 }
 
-// fire launches a shot at the crosshair, A from the base nearest it and B
-// from the farthest, of those standing with shots left.
+// fire launches a shot at the crosshair, A from the left base and B from
+// the right, as Z and X sit on a keyboard.  A base razed or out of shots
+// leaves the shot to the other.
 func (g *Game) fire(p int, in game.Input) {
-	for _, b := range []game.Buttons{game.A, game.B} {
+	for asked, b := range []game.Buttons{game.A, game.B} {
 		if !in.Tapped(b) {
 			continue
 		}
 		pl := &g.P[p]
-		base := pl.pickBase(b == game.B)
+		base := pl.pickBase(asked)
 		if base < 0 {
 			continue
 		}
@@ -303,23 +304,23 @@ func (g *Game) fire(p int, in game.Input) {
 	}
 }
 
-// pickBase is the base, nearest the crosshair or else farthest, that can
-// fire, or -1 if none can.
-func (pl *Player) pickBase(far bool) int {
-	near := 0
-	if math.Abs(pl.CX-BaseX[1]) < math.Abs(pl.CX-BaseX[0]) {
-		near = 1
-	}
-	order := [2]int{near, 1 - near}
-	if far {
-		order = [2]int{1 - near, near}
-	}
-	for _, b := range order {
+// pickBase is the base that fires when base first is asked to: first,
+// if it can, or else the other, or -1 if neither can.
+func (pl *Player) pickBase(first int) int {
+	for _, b := range [2]int{first, 1 - first} {
 		if pl.Bases[b] && pl.Ammo[b] > 0 {
 			return b
 		}
 	}
 	return -1
+}
+
+// near is the base nearest the crosshair.
+func (pl *Player) near() int {
+	if math.Abs(pl.CX-BaseX[1]) < math.Abs(pl.CX-BaseX[0]) {
+		return 1
+	}
+	return 0
 }
 
 // advance moves everything on player p's half a tick: shots fly and
