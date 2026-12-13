@@ -160,3 +160,25 @@ export function explosion(ctx, x, y, k, color, { size = 70, shards = 16 } = {}) 
 export function boom(f, ms = 1300) {
   return f.after == null ? 1 : f.after / ms;
 }
+
+// heart draws a filled heart of size s centred at (x, y), as games show
+// lives: filled while a life is left, and an outline of DIM once it's
+// lost, if lost is set.
+export function heart(ctx, x, y, s, color, { lost = false, blur = 14 } = {}) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.9);
+  ctx.bezierCurveTo(x - s * 1.3, y, x - s * 0.9, y - s * 1.1, x, y - s * 0.45);
+  ctx.bezierCurveTo(x + s * 0.9, y - s * 1.1, x + s * 1.3, y, x, y + s * 0.9);
+  if (lost) {
+    ctx.strokeStyle = DIM;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    ctx.fill();
+  }
+  ctx.restore();
+}
