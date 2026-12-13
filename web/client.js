@@ -194,6 +194,9 @@ const menu = createMenu({
   attract: () => send({ type: 'attract' }),
   copy: copyText,
   preview,
+  sounds: () => sound.BOARD,
+  play: sound.play,
+  muted: sound.isMuted,
 });
 
 // preview is the game select's picture of a game, from shots/, loaded the
@@ -261,6 +264,7 @@ addEventListener('keydown', e => {
     if (!e.repeat) {
       send({ type: 'lobby' });
       menu.reset('top');
+      if (KEYMAP[e.code]) menu.remember(KEYMAP[e.code]);
     }
     return;
   }

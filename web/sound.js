@@ -134,3 +134,33 @@ export function event(ev) {
   lastAt[kind] = ctx.currentTime;
   cue(ctx.currentTime + 0.01);
 }
+
+export function isMuted() {
+  return muted;
+}
+
+// BOARD is every sound there is, for the system menu's sound board: each
+// event's cue, the tone a note plays, and the cues of their own.
+export const BOARD = [
+  { key: 'fire', label: 'FIRE', note: 'A shot, throw or launch' },
+  { key: 'bounce', label: 'BOUNCE', note: 'Off a paddle, wall or block' },
+  { key: 'score', label: 'SCORE', note: 'A point scored' },
+  { key: 'hit', label: 'HIT', note: 'Hit, but playing on' },
+  { key: 'destroyed', label: 'DESTROYED', note: 'Blown up' },
+  { key: 'landed', label: 'LANDED', note: 'Come safely to rest' },
+  { key: 'cleared', label: 'CLEARED', note: 'Lines and such cleared away' },
+  { key: 'denied', label: 'DENIED', note: "Can't do that" },
+  { key: 'note', label: 'NOTE', note: "A pad's tone, at A 440" },
+  { key: 'roundStart', label: 'ROUND START', note: 'A round goes live' },
+  { key: 'blip', label: 'BLIP', note: 'Sound turned back on' },
+];
+
+// play plays the sound board's sound named key.
+export function play(key) {
+  if (key === 'roundStart') return roundStart();
+  if (key === 'blip') return blip();
+  whenReady(key, () => {
+    if (key === 'note') tone(ctx.currentTime + 0.01, 24 / 60, 440);
+    else CUES[key]?.(ctx.currentTime + 0.01);
+  });
+}

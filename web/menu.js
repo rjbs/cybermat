@@ -7,6 +7,9 @@
 // chooses, and back (Shift) goes back a screen.  On the game select, a tap
 // of OK toggles a game, and holding it chooses that game alone.
 //
+// On the top menu, or in attract mode, the old code (up, up, down, down,
+// left, right, left, right, B, A) opens the system menu, for the staff.
+//
 // What the menus need of the client, they get from ctl:
 //   games()       the games a series may use, in order of name
 //   renderers     each game's renderer, by key, for its icon
@@ -22,6 +25,9 @@
 //   attract()     ask for an attract-mode demo
 //   copy(text)    put text on the clipboard
 //   preview(key)  a game's preview image, once it has loaded
+//   sounds()      every sound, for the sound board: { key, label, note }
+//   play(key)     play one of them
+//   muted()       whether sound is off
 import { W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG, FONT, box, circle, stroke, text } from './style.js';
 
 // HOLD is how long, in ms, OK must be held on a game to choose it alone.
@@ -33,6 +39,11 @@ const TURN = 9000; // ms per turn of an icon
 const MODES = [
   { key: 'classic', label: 'CLASSIC', note: 'Every game on the wall · three in a row takes it' },
   { key: 'custom', label: 'CUSTOM', note: 'Choose which games fill the wall' },
+];
+// CODE is the way into the system menu, and SYSTEM what's on it.
+const CODE = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'b', 'a'];
+const SYSTEM = [
+  { key: 'sounds', label: 'SOUND BOARD', note: 'Hear every sound effect' },
 ];
 const OPPONENTS = [
   { skill: 0, label: 'CPU · EASY', note: 'Takes it gently' },
@@ -49,7 +60,8 @@ export function createMenu(ctl) {
     stack: [], // the screens to go back to
     mode: 'classic',
     skill: 1,
-    focus: { top: 0, opponent: 1, invite: 0, games: 0 },
+    focus: { top: 0, opponent: 1, invite: 0, games: 0, system: 0, sounds: 0 },
+    typed: [], // the last keys pressed on the top menu or in attract mode
     picked: null, // the chosen games' keys, once the games are known
     // holding is set while OK is held on a game: since when, on which
     // game, and whether it has already chosen that game alone.
@@ -89,6 +101,27 @@ export function createMenu(ctl) {
   function onward() {
     if (m.mode === 'classic') ctl.start({ skill: m.skill, games: [] });
     else go('games');
+  }
+
+  // secret notes key a toward the code, where it counts, and says whether
+  // it was taken for the code rather than its usual meaning.  Once the
+  // arrows are in, B would go back and A choose CLASSIC, so those are
+  // kept for the code instead.
+  function secret(a) {
+    if (!['top', 'attract'].includes(m.screen) || ctl.connection() === 'guest') {
+      m.typed = [];
+      return false;
+    }
+    m.typed = [...m.typed, a].slice(-CODE.length);
+    if (a === 'b' && endsWith(m.typed, CODE.slice(0, -1))) return true;
+    if (a === 'a' && endsWith(m.typed, CODE)) {
+      m.typed = [];
+      reset('top');
+      m.focus.system = 0;
+      go('system');
+      return true;
+    }
+    return false;
   }
 
   // cycle moves a focus index by d through n items, wrapping.
@@ -247,6 +280,37 @@ export function createMenu(ctl) {
       },
     },
 
+    system: {
+      key(a) {
+        if (a === 'up' || a === 'down') m.focus.system = cycle(m.focus.system, a === 'up' ? -1 : 1, SYSTEM.length);
+        if (a === 'a') go(SYSTEM[m.focus.system].key);
+        if (a === 'b') back();
+      },
+      draw(ctx, t) {
+        heading(ctx, 'SYSTEM', 'STAFF ONLY');
+        list(ctx, SYSTEM, m.focus.system, 200, t);
+        hint(ctx, '↑ ↓ move · SPACE choose · SHIFT back');
+      },
+    },
+
+    sounds: {
+      key(a) {
+        // Two columns: left and right swap between them, and up and down
+        // go by rows, wrapping.  The last row may have only one.
+        const n = ctl.sounds().length, rows = Math.ceil(n / 2);
+        const f = m.focus.sounds, col = f % 2, row = Math.floor(f / 2);
+        if (a === 'left' || a === 'right') m.focus.sounds = Math.min(n - 1, row * 2 + 1 - col);
+        if (a === 'up' || a === 'down') m.focus.sounds = Math.min(n - 1, cycle(row, a === 'up' ? -1 : 1, rows) * 2 + col);
+        if (a === 'a') ctl.play(ctl.sounds()[f].key);
+        if (a === 'b') back();
+      },
+      draw(ctx, t) {
+        heading(ctx, 'SOUND BOARD', ctl.muted() ? 'SOUND IS OFF · M TURNS IT ON' : null);
+        grid(ctx, ctl.sounds(), m.focus.sounds, 2, 168, t);
+        hint(ctx, 'ARROWS move · SPACE play · SHIFT back');
+      },
+    },
+
     guest: {
       key() {},
       draw(ctx) {
@@ -306,10 +370,14 @@ export function createMenu(ctl) {
     // went down or up, and the time, in ms.  Only the game select cares
     // about a key coming up.
     key(a, down, t) {
+      if (down && secret(a)) return;
       const s = current();
       if (s === screens.games) s.key(a, down, t);
       else if (down) s.key(a);
     },
+    // remember counts a key toward the code without its doing anything,
+    // as for the key that ends a demo.
+    remember(a) { secret(a); },
     // cancel forgets any hold in progress, as when the page loses focus.
     cancel() { m.holding = null; },
     draw(ctx, t) {
@@ -370,6 +438,26 @@ function wrap(ctx, str, w, size) {
   if (line) lines.push(line);
   ctx.restore();
   return lines;
+}
+
+// endsWith is whether list ends with the items of tail.
+function endsWith(list, tail) {
+  return list.length >= tail.length && list.slice(-tail.length).join() === tail.join();
+}
+
+// grid draws items as boxes in cols columns, from y down, each a label
+// over a note, with the focused one bracketed.
+function grid(ctx, items, focus, cols, y, t) {
+  const w = 380, h = 50, gapX = 24, gapY = 62;
+  const x0 = W / 2 - (cols * w + (cols - 1) * gapX) / 2;
+  items.forEach((it, i) => {
+    const x = x0 + (i % cols) * (w + gapX), top = y + Math.floor(i / cols) * gapY;
+    const focused = i === focus;
+    box(ctx, x, top, w, h, focused ? PLAYER[0] : DIM, { width: focused ? 2 : 1.5, blur: focused ? 10 : 0 });
+    text(ctx, it.label, x + w / 2, top + 18, { size: 17, weight: 700, color: focused ? PLAYER[0] : INK, blur: focused ? 6 : 0, spacing: 3 });
+    text(ctx, it.note, x + w / 2, top + 37, { size: 12, color: MUTE });
+    if (focused) brackets(ctx, x, top, w, h, PLAYER[0], t);
+  });
 }
 
 // step is the item a move in direction a takes the focus to from it:
