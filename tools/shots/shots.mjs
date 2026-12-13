@@ -1,7 +1,9 @@
 // shots.mjs draws the screenshots and icons for the website in docs/, from
 // rounds recorded by tools/shots/record, with the games' own renderers.
 // Given a third directory, it also draws there the previews that the game
-// select shows: each game's play area alone, smaller.
+// select shows: each game's play area alone, smaller; and, in its gallery/,
+// the three frames of each game that the gallery's pages show, as
+// KEY-1.webp to KEY-3.webp.
 //
 //   go run ./tools/shots/record ROUNDS
 //   node tools/shots/shots.mjs ROUNDS docs/shots web/shots
@@ -13,7 +15,8 @@
 // Each game's screenshot is the moment `at` of the way through its round,
 // from MOMENTS, or else halfway; change one there to pick a better frame.
 // To look for one, ONLY=key AT=0.1,0.2,... draws just that game, once for
-// each moment, as key-0.1.webp and so on.
+// each moment, as key-0.1.webp and so on.  The gallery's frames are taken
+// at the moments in FRAMES, or else early, halfway and late.
 
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -30,10 +33,12 @@ if (!rounds || !out) {
   process.exit(2);
 }
 mkdirSync(out, { recursive: true });
-if (previews) mkdirSync(previews, { recursive: true });
+if (previews) mkdirSync(join(previews, 'gallery'), { recursive: true });
 // PREVIEW_W is how wide a preview is drawn: twice the size the game select
-// shows it at, for sharp screens.
+// shows it at, for sharp screens.  FRAME_W is how wide a gallery frame is,
+// smaller, since there are three of each game.
 const PREVIEW_W = 840;
+const FRAME_W = 480;
 
 if (process.env.FONTS) {
   for (const f of readdirSync(process.env.FONTS)) {
@@ -47,6 +52,8 @@ const MOMENTS = {
   partition: 0.6, momentum: 0.5, recall: 0.6, echo: 0.5, antivirus: 0.6, pestcontrol: 0.5,
   ziggurat: 0.6, patchbay: 0.55, gridlock: 0.45,
 };
+const FRAMES = {};
+const EARLY_MID_LATE = [0.12, 0.5, 0.88];
 const SCALE = 2;
 const NAMES = ['YOU', 'SUDZ-80'];
 const games = JSON.parse(readFileSync(join(rounds, 'games.json'), 'utf8'));
@@ -87,6 +94,24 @@ function hud(ctx, title, color, frac, wins = [2, 1]) {
   }
 }
 
+// playArea is game g's play area alone, at the moment `at` of the way
+// through its round, w wide, as webp of the given quality.
+function playArea(g, round, at, w, quality) {
+  const i = Math.round(at * (round.views.length - 1));
+  const frame = {
+    me: 0, names: NAMES, t: i * 1000 / 60, area: AREA, after: null,
+    setup: round.setup, recent: [],
+  };
+  const k = w / AREA.w;
+  const p = createCanvas(w, Math.round(AREA.h * k));
+  const pctx = p.getContext('2d');
+  pctx.scale(k, k);
+  backdrop(pctx, AREA.w, AREA.h);
+  renderers[g.key].draw(pctx, round.views[i], frame);
+  scanlines(pctx, AREA.w, AREA.h);
+  return p.toBuffer('image/webp', quality);
+}
+
 const trials = process.env.ONLY
   ? process.env.AT.split(',').map(at => [games.find(g => g.key === process.env.ONLY), +at])
   : games.map(g => [g, MOMENTS[g.key] ?? 0.5]);
@@ -108,14 +133,10 @@ trials.forEach(([g, at], n) => {
   renderers[g.key].draw(ctx, round.views[i], frame);
   ctx.restore();
   if (previews && !process.env.ONLY) {
-    const k = PREVIEW_W / AREA.w;
-    const p = createCanvas(PREVIEW_W, Math.round(AREA.h * k));
-    const pctx = p.getContext('2d');
-    pctx.scale(k, k);
-    backdrop(pctx, AREA.w, AREA.h);
-    renderers[g.key].draw(pctx, round.views[i], frame);
-    scanlines(pctx, AREA.w, AREA.h);
-    writeFileSync(join(previews, `${g.key}.webp`), p.toBuffer('image/webp', 80));
+    writeFileSync(join(previews, `${g.key}.webp`), playArea(g, round, at, PREVIEW_W, 80));
+    (FRAMES[g.key] ?? EARLY_MID_LATE).forEach((at, n) => {
+      writeFileSync(join(previews, 'gallery', `${g.key}-${n + 1}.webp`), playArea(g, round, at, FRAME_W, 75));
+    });
   }
   hud(ctx, `ROUND ${(n % 5) + 2}  ·  ${g.name.toUpperCase()}`, INK, 1 - i / g.limit);
   scanlines(ctx, W, H);
