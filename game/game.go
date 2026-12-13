@@ -9,7 +9,7 @@ package game
 const TickHz = 60
 
 // Buttons is a set of controller buttons: a direction pad and two action
-// buttons.  On a keyboard, A is Space and B is Shift or X.
+// buttons.  On a keyboard, A is Z and B is X.
 type Buttons uint8
 
 const (

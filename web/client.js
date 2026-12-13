@@ -23,12 +23,12 @@ import {
   backdrop, scanlines, text, box, solid, stroke, explosion,
 } from './style.js';
 
+// The keys are an emulator's: the arrows, Z and X for the A and B
+// buttons, and Enter for Start.
 const BUTTONS = { up: 1, down: 2, left: 4, right: 8, a: 16, b: 32 };
 const KEYMAP = {
-  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
-  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
-  Space: 'a', Enter: 'a', KeyZ: 'a',
-  KeyX: 'b', ShiftLeft: 'b', ShiftRight: 'b',
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  KeyZ: 'a', KeyX: 'b', Enter: 'start', NumpadEnter: 'start',
 };
 const TITLE = 'Cyber Laundromat';
 // AFTERMATH is how long, in ms, a round's end plays out before its result
@@ -268,11 +268,12 @@ addEventListener('keydown', e => {
     }
     return;
   }
-  const k = KEYMAP[e.code];
-  if (!k) return;
+  if (!KEYMAP[e.code]) return;
   e.preventDefault();
   sound.unlock();
   if (e.repeat) return;
+  const k = KEYMAP[e.code] === 'start' ? (startAs = asStart()) : KEYMAP[e.code];
+  if (!k) return;
   if (inMenus()) {
     menu.key(k, true, performance.now());
     return;
@@ -289,7 +290,7 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => {
-  const k = KEYMAP[e.code];
+  const k = KEYMAP[e.code] === 'start' ? startAs : KEYMAP[e.code];
   if (!k) return;
   if (inMenus()) menu.key(k, false, performance.now());
   setHeld(held & ~BUTTONS[k]);
@@ -298,6 +299,18 @@ addEventListener('blur', () => {
   setHeld(0);
   menu.cancel();
 });
+
+// startAs is what Start was taken for when it went down, so that it's
+// let go as the same, even if the phase has changed since.
+let startAs = null;
+
+// asStart is what Start means now.  There's no Start button in the games
+// yet, so for now it confirms where there's something to confirm, as OK:
+// in the menus, picking a machine, and at the end of a series.  In play,
+// it does nothing.
+function asStart() {
+  return inMenus() || ['pick', 'over'].includes(view.state?.phase) ? 'a' : null;
+}
 
 // inMenus is whether the menus have the keys: while we're connecting,
 // and whenever neither a series nor a demo is running.
