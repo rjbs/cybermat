@@ -110,8 +110,11 @@ function board(ctx, w, p, f) {
   }
 }
 
+// In a solo round, only player 0's board is drawn: seat 1 is empty.
 export function draw(ctx, v, f) {
-  v.players.forEach((w, p) => board(ctx, w, p, f));
+  v.players.forEach((w, p) => {
+    if (!v.solo || p === 0) board(ctx, w, p, f);
+  });
 }
 
 // The icon's patch of tiles: a tree on a 3 by 3 grid around the hub, each

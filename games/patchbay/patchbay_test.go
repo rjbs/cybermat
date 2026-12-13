@@ -260,3 +260,41 @@ func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.05)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.05)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.55, 0)
+}
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, SoloLimit)
+}
+
+// alone deals rows to player 0 alone, in a round untimed or not, sets the
+// tick, puts the cursor at x, y and presses b, and checks the result and
+// that player 1's board is left as dealt.
+func alone(t *testing.T, name string, rows []string, untimed bool, tick, x, y int, b game.Buttons, want game.Result) {
+	t.Helper()
+	g := deal(rows)
+	g.solo, g.untimed = true, untimed
+	g.Tick = tick
+	g.P[0].CX, g.P[0].CY = x, y
+	g.P[1].CX, g.P[1].CY = x, y
+	g.Step([2]game.Input{{Pressed: b}, {Pressed: b}})
+	if got := g.Result(); got != want {
+		t.Errorf("%s: result %+v, want %+v", name, got, want)
+	}
+	if g.P[1].Turns != ([Tiles]uint8{}) || g.P[1].Solved != 0 {
+		t.Errorf("%s: player 1 played, turns %v", name, g.P[1].Turns)
+	}
+}
+
+func TestSoloRules(t *testing.T) {
+	broken := []string{"2aaac", "6aaa9", "3aa5c", "6aaa9", "3aaa8"}
+	alone(t, "turning a tile wrong", broken, false, 0, 0, 0, game.A, game.Ongoing)
+	alone(t, "lighting every tile wins", broken, false, 0, 3, 2, game.A, game.Win(0))
+	alone(t, "lighting the last at the clock wins", broken, false, SoloLimit-1, 3, 2, game.A, game.Win(0))
+	alone(t, "just before the clock plays on", broken, false, SoloLimit-2, 0, 0, game.A, game.Ongoing)
+	alone(t, "the clock run out loses", broken, false, SoloLimit-1, 0, 0, game.A, game.Beaten)
+	alone(t, "untimed, playing on past the clock", broken, true, Limit, 0, 0, game.A, game.Ongoing)
+	alone(t, "untimed, lighting every tile wins", broken, true, Limit, 3, 2, game.A, game.Win(0))
+}

@@ -9,6 +9,9 @@
 // back to the source lights.  First to light every tile wins; at the
 // limit, whoever has more lit wins, or failing that whoever got to that
 // many first.
+//
+// Alone, a player lights every tile to win, before a shorter clock than
+// the duel's unless the round is untimed.
 package patchbay
 
 import (
@@ -34,6 +37,10 @@ const (
 	SpinTicks = 6 // a turned tile is drawn turning for this long
 
 	Limit = 40 * game.TickHz
+
+	// A solo player has SoloLimit ticks to light every tile: there's no
+	// one to race, so the clock is the opponent, and a shorter one.
+	SoloLimit = 25 * game.TickHz
 )
 
 // The boards are drawn Cell pixels to a cell, BoardTop pixels down the
@@ -52,7 +59,13 @@ var Info = game.Info{
 	Goal:     "Connect!",
 	Controls: "arrows move · Z turns right · X turns left · light every tile",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		g.solo, g.untimed = opt.Solo, opt.Untimed
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2)), target: -1}
 	},
@@ -134,8 +147,12 @@ type Game struct {
 	SX, SY int   // the source
 	Tick   int
 	P      [2]Player
-	result game.Result
-	events []game.Event // what happened in the last Step
+	// solo is set when only player 0 plays: they win by lighting every
+	// tile, and lose if the clock runs out first.
+	solo    bool
+	untimed bool // set for a solo round with no clock (Options.Untimed)
+	result  game.Result
+	events  []game.Event // what happened in the last Step
 }
 
 // New cuts a board from a random tree with the source at the centre,
@@ -283,6 +300,9 @@ func (g *Game) Step(in [2]game.Input) {
 	}
 	g.Tick++
 	for p := range g.P {
+		if g.solo && p == 1 {
+			continue
+		}
 		pl := &g.P[p]
 		if pl.Spin > 0 {
 			pl.Spin--
@@ -345,6 +365,9 @@ func (g *Game) rotate(p, dir int) {
 // decide ends the round once someone has lit every tile, or at the limit:
 // more lit wins, then getting to that many first.
 func (g *Game) decide() game.Result {
+	if g.solo {
+		return g.decideSolo()
+	}
 	a, b := &g.P[0], &g.P[1]
 	switch {
 	case a.Solved == 0 && b.Solved == 0 && g.Tick < Limit:
@@ -355,6 +378,24 @@ func (g *Game) decide() game.Result {
 		return game.Win(boolInt(b.CountAt < a.CountAt))
 	}
 	return game.Tie
+}
+
+// decideSolo ends a solo round: every tile lit wins it, and the clock
+// running out loses it.
+func (g *Game) decideSolo() game.Result {
+	switch {
+	case g.P[0].Solved != 0:
+		return game.Win(0)
+	case g.timeUp(SoloLimit):
+		return game.Beaten
+	}
+	return game.Ongoing
+}
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  An untimed round's never does.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
 }
 
 func boolInt(b bool) int {
@@ -439,10 +480,17 @@ type playerView struct {
 type view struct {
 	Tick    int           `json:"tick"`
 	Players [2]playerView `json:"players"`
+	Solo    bool          `json:"solo,omitempty"` // only player 0 is playing
+	// Clock is the ticks gone and the ticks there are, in a timed solo
+	// round, whose limit isn't the round's.
+	Clock []int `json:"clock,omitempty"`
 }
 
 func (g *Game) View() any {
-	v := view{Tick: g.Tick}
+	v := view{Tick: g.Tick, Solo: g.solo}
+	if g.solo && !g.untimed {
+		v.Clock = []int{g.Tick, SoloLimit}
+	}
 	for p := range g.P {
 		pl := &g.P[p]
 		var turns strings.Builder
