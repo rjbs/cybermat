@@ -159,7 +159,7 @@ func (m *match) run() {
 			Games: m.shown(), Playable: keys(m.series.games),
 		})
 	}
-	m.broadcast()
+	m.broadcast(true)
 
 	ticker := time.NewTicker(m.every)
 	defer ticker.Stop()
@@ -177,7 +177,7 @@ func (m *match) run() {
 			m.handle(1, msg)
 		case <-ticker.C:
 			m.series.step()
-			m.broadcast()
+			m.broadcast(false)
 		}
 	}
 }
@@ -200,23 +200,23 @@ func (m *match) handle(player int, msg clientMsg) {
 			ok = m.series.start(player, msg.Skill, msg.Games)
 		}
 		if ok {
-			m.broadcast()
+			m.broadcast(true)
 		}
 	case "attract":
 		if m.series.attract() {
-			m.broadcast()
+			m.broadcast(true)
 		}
 	case "lobby":
 		if m.series.lobby() {
-			m.broadcast()
+			m.broadcast(true)
 		}
 	case "quit":
 		if m.series.quit() {
-			m.broadcast()
+			m.broadcast(true)
 		}
 	case "pause", "resume":
 		if m.series.pause(msg.Type == "pause") {
-			m.broadcast()
+			m.broadcast(true)
 		}
 	}
 }
@@ -226,8 +226,11 @@ func (m *match) handle(player int, msg clientMsg) {
 // follow it for a while.  After that, a round in play goes out every tick,
 // offered, to be dropped by a client that has fallen behind, since the
 // next tick's will replace it; the lobby and the timed screens between
-// rounds go out only now and then, to keep clients in step.
-func (m *match) broadcast() {
+// rounds go out only now and then, to keep clients in step.  With now set,
+// as when a player's own message has changed things, the state goes out
+// outright whatever the phase: a pause, which stops the ticks, would
+// otherwise never be heard of until it ended.
+func (m *match) broadcast(now bool) {
 	s := m.series
 	ev := s.takeEvents()
 	for p := range m.pending {
@@ -238,7 +241,7 @@ func (m *match) broadcast() {
 		}
 	}
 	fresh := s.fresh()
-	if !fresh && s.phase != Play && s.phase != Pick && (s.phase == Lobby || s.phase == Over || s.tick%10 != 0) {
+	if !now && !fresh && s.phase != Play && s.phase != Pick && (s.phase == Lobby || s.phase == Over || s.tick%10 != 0) {
 		return
 	}
 	st := s.state()
@@ -249,7 +252,7 @@ func (m *match) broadcast() {
 		st.Events = m.pending[i]
 		m.seq[i]++
 		st.Seq = m.seq[i]
-		if fresh {
+		if fresh || now {
 			p.send(st)
 		} else if !p.offer(st) {
 			continue

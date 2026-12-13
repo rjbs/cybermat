@@ -228,3 +228,23 @@ func TestSpinCycle(t *testing.T) {
 		}
 	}
 }
+
+// TestPauseInIntro pauses a spin cycle while its round's title card is
+// up, where states go out only now and then, and checks that the pause
+// is heard at once, and the resume after it.
+func TestPauseInIntro(t *testing.T) {
+	s := &Server{Static: fstest.MapFS{}, Log: slog.New(slog.DiscardHandler), Tick: 5 * time.Millisecond}
+	c := dialServer(t, s)("")
+	await[helloMsg](c, "hello", nil)
+	c.send(clientMsg{Type: "start", Mode: spin})
+	await(c, "state", func(s stateMsg) bool { return s.Phase == Intro && s.Tick > 0 && s.Tick%10 == 0 })
+	time.Sleep(12 * time.Millisecond)
+	c.send(clientMsg{Type: "pause"})
+	st := await(c, "state", func(s stateMsg) bool { return s.Cycle != nil && s.Cycle.Paused })
+	if st.Phase != Intro || st.View != nil {
+		t.Fatalf("paused in phase %s, view %v", st.Phase, st.View != nil)
+	}
+	c.send(clientMsg{Type: "resume"})
+	await(c, "state", func(s stateMsg) bool { return s.Cycle != nil && !s.Cycle.Paused })
+	await(c, "state", func(s stateMsg) bool { return s.Phase == Play })
+}
