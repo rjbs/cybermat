@@ -96,6 +96,8 @@ const CUES = {
   landed: t => { voice(t, 0.1, 392, 400, 0.05); voice(t + 0.1, 0.18, 587, 600, 0.05); },
   cleared: t => [523, 659, 784, 1047].forEach((f, i) => voice(t + i * 0.05, 0.08, f, f * 1.02, 0.04)),
   denied: t => { voice(t, 0.06, 150, 145, 0.05); voice(t + 0.08, 0.07, 110, 105, 0.05); },
+  // select is a menu choice: a quick, bright two-step tick.
+  select: t => { voice(t, 0.03, 1047, 1100, 0.04); voice(t + 0.04, 0.05, 1568, 1600, 0.04); },
 };
 
 // lastAt keeps the same cue from stacking on itself when a burst of events
@@ -150,6 +152,7 @@ export const BOARD = [
   { key: 'landed', label: 'LANDED', note: 'Come safely to rest' },
   { key: 'cleared', label: 'CLEARED', note: 'Lines and such cleared away' },
   { key: 'denied', label: 'DENIED', note: "Can't do that" },
+  { key: 'select', label: 'SELECT', note: 'A menu choice made' },
   { key: 'note', label: 'NOTE', note: "A pad's tone, at A 440" },
   { key: 'roundStart', label: 'ROUND START', note: 'A round goes live' },
   { key: 'blip', label: 'BLIP', note: 'Sound turned back on' },

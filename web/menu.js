@@ -4,7 +4,9 @@
 // server hears only the outcome, as a start.
 //
 // Every screen takes the same keys: the arrows move, OK (Z, or Enter for
-// Start) chooses, and back (X) goes back a screen.  On the game select, a tap
+// Start) chooses, and back (X) goes back a screen.  A choice made sounds a
+// tick, and one that can't be made, like an empty game select's START, a
+// buzz.  On the game select, a tap
 // of OK toggles a game, and holding it chooses that game alone.
 //
 // On the top menu, or in attract mode, the old code (up, up, down, down,
@@ -143,11 +145,16 @@ export function createMenu(ctl) {
       m.typed = [];
       reset('top');
       m.focus.system = 0;
+      ok();
       go('system');
       return true;
     }
     return false;
   }
+
+  // ok sounds a choice made, and nope one that can't be.
+  const ok = () => ctl.play('select');
+  const nope = () => ctl.play('denied');
 
   // cycle moves a focus index by d through n items, wrapping.
   function cycle(i, d, n) {
@@ -160,7 +167,9 @@ export function createMenu(ctl) {
     top: {
       key(a) {
         if (a === 'up' || a === 'down') m.focus.top = cycle(m.focus.top, a === 'up' ? -1 : 1, MODES.length);
+        if (a === 'a' && modes()[m.focus.top].off) nope();
         if (a === 'a' && !modes()[m.focus.top].off) {
+          ok();
           const key = MODES[m.focus.top].key;
           if (key === 'custom') go('cycle');
           else begin(key, false);
@@ -184,7 +193,11 @@ export function createMenu(ctl) {
       key(a) {
         const items = cycles();
         if (a === 'up' || a === 'down') m.focus.cycle = cycle(m.focus.cycle, a === 'up' ? -1 : 1, items.length);
-        if (a === 'a' && !items[m.focus.cycle].off) begin(items[m.focus.cycle].key, true);
+        if (a === 'a' && items[m.focus.cycle].off) nope();
+        if (a === 'a' && !items[m.focus.cycle].off) {
+          ok();
+          begin(items[m.focus.cycle].key, true);
+        }
         if (a === 'b') back();
       },
       draw(ctx, t) {
@@ -199,6 +212,7 @@ export function createMenu(ctl) {
         if (a === 'up' || a === 'down') m.focus.opponent = cycle(m.focus.opponent, a === 'up' ? -1 : 1, OPPONENTS.length);
         if (a === 'b') back();
         if (a !== 'a') return;
+        ok();
         const o = OPPONENTS[m.focus.opponent];
         if (o.human) {
           ctl.toHost();
@@ -233,6 +247,8 @@ export function createMenu(ctl) {
           back();
         }
         if (a !== 'a') return;
+        if (this.items()[m.focus.invite].off) return nope();
+        ok();
         if (m.focus.invite === 0 && ctl.link()) {
           ctl.copy(ctl.link());
           m.copied = performance.now();
@@ -288,7 +304,9 @@ export function createMenu(ctl) {
         if (it.kind === 'all') for (const g of offered()) chosen.add(g.key);
         if (it.kind === 'none') chosen.clear();
         const games = offered().map(g => g.key).filter(k => chosen.has(k));
-        if (it.kind === 'start' && games.length > 0) {
+        if (it.kind === 'start' && games.length === 0) return nope();
+        ok();
+        if (it.kind === 'start') {
           ctl.start(SOLO.includes(m.mode) ? { mode: m.mode, games } : { skill: m.skill, games });
         }
       },
@@ -302,6 +320,7 @@ export function createMenu(ctl) {
           m.holding.alone = true;
           chosen.clear();
           chosen.add(m.holding.key);
+          ok();
         }
         heading(ctx, 'CHOOSE THE GAMES', null, 84);
         text(ctx, modeLabel(), 30, 84, { align: 'left', size: 14, color: MUTE, spacing: 2 });
@@ -326,7 +345,10 @@ export function createMenu(ctl) {
     system: {
       key(a) {
         if (a === 'up' || a === 'down') m.focus.system = cycle(m.focus.system, a === 'up' ? -1 : 1, SYSTEM.length);
-        if (a === 'a') go(SYSTEM[m.focus.system].key);
+        if (a === 'a') {
+          ok();
+          go(SYSTEM[m.focus.system].key);
+        }
         if (a === 'b') back();
       },
       draw(ctx, t) {

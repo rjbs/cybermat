@@ -353,6 +353,7 @@ function pauseKey(k) {
   if (k === 'up') view.pauseFocus = (view.pauseFocus + n - 1) % n;
   if (k === 'down') view.pauseFocus = (view.pauseFocus + 1) % n;
   const choice = k === 'a' ? PAUSE_ITEMS[view.pauseFocus] : k === 'b' || k === 'start' ? 'RESUME' : null;
+  if (k === 'a') sound.play('select');
   if (choice === 'RESUME') send({ type: 'resume' });
   // Quitting a delicate cycle ends it, with its tally; quitting a spin
   // cycle abandons it.
