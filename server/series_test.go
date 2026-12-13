@@ -616,3 +616,44 @@ func TestSurvival(t *testing.T) {
 	afterSurvival(t, "none without them", []game.Info{duel}, true, 0, 0, false, Lobby, 0, 0)
 	afterSurvival(t, "not between two people", []game.Info{won}, false, 0, 0, false, Lobby, 0, 0)
 }
+
+// afterPause starts a survival run of a game that never ends, plays it
+// for ticks ticks, then sends each of the given messages in turn ("pause",
+// "resume" or "quit"), stepping between them, and checks which were
+// taken, whether it's paused, whether its view is shown, how far play's
+// clock got and the phase.
+func afterPause(t *testing.T, name string, ticks int, msgs []string, wantOK []bool, wantPaused, wantView bool, wantTick int, wantPhase Phase) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := newSeries([]game.Info{solo("endless", 0, 0, 100000)}, rand.New(rand.NewPCG(1, 2)), true)
+		s.survive()
+		for range introTicks + ticks {
+			s.step()
+		}
+		var ok []bool
+		for _, m := range msgs {
+			switch m {
+			case "quit":
+				ok = append(ok, s.lobby())
+			default:
+				ok = append(ok, s.pause(m == "pause"))
+			}
+			for range 30 {
+				s.step()
+			}
+		}
+		st := s.state()
+		if !slices.Equal(ok, wantOK) || s.paused != wantPaused || (st.View != nil) != wantView || s.phase != wantPhase || (s.phase == Play && s.tick != wantTick) {
+			t.Errorf("took %v, paused %v, view %v, tick %d, phase %s; want %v, %v, %v, %d, %s",
+				ok, s.paused, st.View != nil, s.tick, s.phase, wantOK, wantPaused, wantView, wantTick, wantPhase)
+		}
+	})
+}
+
+func TestPause(t *testing.T) {
+	afterPause(t, "pausing stops the clock and hides the game", 10, []string{"pause"}, []bool{true}, true, false, 10, Play)
+	afterPause(t, "resuming starts it again", 10, []string{"pause", "resume"}, []bool{true, true}, false, true, 40, Play)
+	afterPause(t, "pausing twice is once", 10, []string{"pause", "pause"}, []bool{true, false}, true, false, 10, Play)
+	afterPause(t, "quitting from a pause", 10, []string{"pause", "quit"}, []bool{true, true}, false, false, 0, Lobby)
+	afterPause(t, "no quitting without a pause", 10, []string{"quit"}, []bool{false}, false, true, 40, Play)
+}

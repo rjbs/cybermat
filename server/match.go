@@ -12,7 +12,7 @@ import (
 // clientMsg is everything a client may send.  Fields not used by a given
 // Type are ignored.
 type clientMsg struct {
-	Type  string       `json:"type"` // buttons, start, attract, lobby, ping
+	Type  string       `json:"type"` // buttons, start, attract, lobby, pause, resume, ping
 	Held  game.Buttons `json:"held"`
 	Skill int          `json:"skill"`
 	// Mode is what a start begins: the machine wall, or "survival".
@@ -92,8 +92,9 @@ type stateMsg struct {
 // survivalState is how a survival run stands: how many of the player's
 // machines still work, and how many games they've won.
 type survivalState struct {
-	Lives   int `json:"lives"`
-	Cleared int `json:"cleared"`
+	Lives   int  `json:"lives"`
+	Cleared int  `json:"cleared"`
+	Paused  bool `json:"paused,omitempty"`
 }
 
 // match connects a series to the players' connections, until a human in
@@ -202,6 +203,10 @@ func (m *match) handle(player int, msg clientMsg) {
 		}
 	case "lobby":
 		if m.series.lobby() {
+			m.broadcast()
+		}
+	case "pause", "resume":
+		if m.series.pause(msg.Type == "pause") {
 			m.broadcast()
 		}
 	}

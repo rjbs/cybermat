@@ -71,6 +71,9 @@ type series struct {
 	// games they've won.
 	survival       bool
 	lives, cleared int
+	// paused is set while a survival run is paused: nothing moves, and
+	// the game isn't shown, so a pause can't be used to study it.
+	paused bool
 	// cpuName is what the CPU goes by against a person, and demoNames what
 	// the two CPUs of the current demo go by.
 	cpuName   string
@@ -155,7 +158,7 @@ func (s *series) start(p, skill int, keys []string) bool {
 
 func (s *series) reset() {
 	s.wins, s.round, s.bag, s.line, s.chosen = [2]int{}, 0, nil, nil, -1
-	s.survival, s.lives, s.cleared = false, 0, 0
+	s.survival, s.lives, s.cleared, s.paused = false, 0, 0, false
 	s.wall = [machines]machine{}
 }
 
@@ -198,11 +201,23 @@ func (s *series) solos() []game.Info {
 	return out
 }
 
-// lobby ends a demo, or leaves a decided series, going back to waiting
-// for a start, and says whether it did.  A series still being played
-// stays where it is.
+// pause pauses a survival run, or resumes it, and says whether it did.
+// Only a run being played can be paused; anything pressed while paused is
+// forgotten on resuming.
+func (s *series) pause(on bool) bool {
+	if !s.survival || s.phase == Lobby || s.phase == Over || s.paused == on {
+		return false
+	}
+	s.paused = on
+	s.pressed = [2]game.Buttons{}
+	return true
+}
+
+// lobby ends a demo, leaves a decided series, or quits a paused survival
+// run, going back to waiting for a start, and says whether it did.  A
+// series still being played stays where it is.
 func (s *series) lobby() bool {
-	if !s.demo && s.phase != Over {
+	if !s.demo && s.phase != Over && !s.paused {
 		return false
 	}
 	s.demo = false
@@ -300,6 +315,9 @@ func (s *series) setPhase(p Phase) {
 // result run out on their timers, and a round in play steps its game,
 // ending at its result or its limit.
 func (s *series) step() {
+	if s.paused {
+		return
+	}
 	s.tick++
 	switch s.phase {
 	case Pick:
@@ -579,7 +597,7 @@ func (s *series) state() stateMsg {
 		st.Names = s.demoNames
 	}
 	if s.survival {
-		st.Survival = &survivalState{Lives: s.lives, Cleared: s.cleared}
+		st.Survival = &survivalState{Lives: s.lives, Cleared: s.cleared, Paused: s.paused}
 	}
 	if !s.demo && !s.survival && s.phase != Lobby {
 		st.Wall = slices.Clone(s.wall[:])
@@ -590,6 +608,9 @@ func (s *series) state() stateMsg {
 	}
 	if s.info != nil && s.phase != Lobby && s.phase != Pick {
 		st.Game, st.Limit, st.View = s.info.Key, s.limit(), s.g.View()
+		if s.paused {
+			st.View = nil
+		}
 		if s.fresh() {
 			st.Setup = game.SetupOf(s.g)
 		}
