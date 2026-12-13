@@ -250,3 +250,7 @@ func TestSoloEndings(t *testing.T) {
 	soloEnding(t, "topped out", 100, full, 0, game.Beaten)
 	soloEnding(t, "limit", Limit, short, SoloLines-1, game.Beaten)
 }
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}

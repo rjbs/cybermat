@@ -61,6 +61,7 @@ var Info = game.Info{
 	Halves:   true,
 	New: func(seed uint64, opt game.Options) game.Game {
 		g := New(seed)
+		g.untimed = opt.Untimed
 		if opt.Solo {
 			g.solo, g.hearts = true, Hearts
 		}
@@ -323,8 +324,9 @@ type Game struct {
 	// solo is set when only player 0 plays: they win by capturing enough
 	// before the limit, and lose when a ball has broken their walls
 	// hearts times.
-	solo   bool
-	hearts int
+	solo    bool
+	untimed bool // set for a solo round with no clock (Options.Untimed)
+	hearts  int
 }
 
 func New(seed uint64) *Game {
@@ -562,7 +564,7 @@ func (g *Game) decide() game.Result {
 		switch {
 		case a.Captured >= g.need:
 			return game.Win(0)
-		case g.hearts == 0 || g.Tick >= Limit:
+		case g.hearts == 0 || g.timeUp(Limit):
 			return game.Beaten
 		}
 		return game.Ongoing
@@ -694,4 +696,10 @@ func (g *Game) View() any {
 		b.Horiz, b.Stun, b.Captured = pl.Horiz, pl.Stun, pl.Captured
 	}
 	return v
+}
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  A round with no clock never runs out.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
 }

@@ -103,12 +103,18 @@ func CheckRounds(t *testing.T, info game.Info, n int, skills [2]int, maxTieShare
 // and seat 1 empty.  It returns whether player 0 won and how many ticks it
 // took.  A round still going at the limit is lost, as it would be in play.
 func PlaySolo(info game.Info, seed uint64, skill int) (bool, int) {
-	g := info.New(seed, game.Options{Behind: -1, Solo: true})
+	return playSolo(info, seed, skill, false, info.Limit)
+}
+
+// playSolo runs a solo round as PlaySolo does, untimed or not, for at most
+// ticks ticks.  A round still going at the end is lost.
+func playSolo(info game.Info, seed uint64, skill int, untimed bool, ticks int) (bool, int) {
+	g := info.New(seed, game.Options{Behind: -1, Solo: true, Untimed: untimed})
 	var cpu game.CPU
 	if skill >= 0 {
 		cpu = info.CPU(g, 0, skill, seed+1)
 	}
-	for tick := 1; tick <= info.Limit; tick++ {
+	for tick := 1; tick <= ticks; tick++ {
 		var in [2]game.Input
 		if cpu != nil {
 			in[0] = cpu.Think(g)
@@ -118,7 +124,7 @@ func PlaySolo(info game.Info, seed uint64, skill int) (bool, int) {
 			return r.Winner == 0, tick
 		}
 	}
-	return false, info.Limit
+	return false, ticks
 }
 
 // CheckSolo plays solo rounds of info's game over seeds 1 through n, once
@@ -152,4 +158,28 @@ func CheckSolo(t *testing.T, info game.Info, n, skill int, minWin, maxIdle float
 			t.Errorf("%s solo: no one won %.0f%%, want at most %.0f%%", info.Key, share*100, maxIdle*100)
 		}
 	}
+}
+
+// CheckUntimed plays solo rounds of info's game over seeds 1 through n
+// with no one at the controls, once with the clock, limit ticks long, and
+// once without.  Where the timed round lasts until its clock, the untimed
+// one must still be going after it; where the timed round ends sooner, the
+// untimed one must end just the same.
+func CheckUntimed(t *testing.T, info game.Info, n, limit int) {
+	t.Helper()
+	timedOut := 0
+	for seed := uint64(1); seed <= uint64(n); seed++ {
+		won, took := playSolo(info, seed, -1, false, limit+1)
+		uwon, utook := playSolo(info, seed, -1, true, limit+60)
+		switch {
+		case took >= limit:
+			timedOut++
+			if utook <= limit {
+				t.Errorf("seed %d: the untimed round ended at tick %d, by the clock at %d", seed, utook, limit)
+			}
+		case uwon != won || utook != took:
+			t.Errorf("seed %d: untimed, %v at tick %d; timed, %v at %d", seed, uwon, utook, won, took)
+		}
+	}
+	t.Logf("%s untimed: %d of %d idle rounds would have run out the clock", info.Key, timedOut, n)
 }

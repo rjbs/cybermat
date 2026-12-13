@@ -60,6 +60,7 @@ var Info = game.Info{
 	Halves:   true,
 	New: func(seed uint64, opt game.Options) game.Game {
 		g := New(seed)
+		g.untimed = opt.Untimed
 		g.solo = opt.Solo
 		return g
 	},
@@ -111,6 +112,7 @@ type Game struct {
 	result  game.Result
 	events  []game.Event // what happened in the last Step
 	solo    bool         // whether only player 0 flies: land and you've won
+	untimed bool         // set for a solo round with no clock (Options.Untimed)
 }
 
 // New lays out the ground at random and drops both landers in at the same
@@ -176,7 +178,7 @@ func (g *Game) Step(in [2]game.Input) {
 		switch {
 		case score[0] == 1:
 			g.result = game.Win(0)
-		case score[0] == -1 || g.Tick >= Limit:
+		case score[0] == -1 || g.timeUp(Limit):
 			g.result = game.Beaten
 		}
 		return
@@ -369,4 +371,10 @@ func (g *Game) View() any {
 	l := &v.Landers[1]
 	l.X, l.VX, l.Angle = W-l.X, -l.VX, -l.Angle
 	return v
+}
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  A round with no clock never runs out.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
 }

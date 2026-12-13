@@ -480,3 +480,7 @@ func TestSoloEmptySeat(t *testing.T) {
 	emptySeat(t, "over a bump", Player{X: 200, Y: 420, Face: -1, On: 1})
 	emptySeat(t, "on the floor", Player{X: 700, Y: 540, Face: -1, On: Floor})
 }
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}

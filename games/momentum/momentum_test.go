@@ -376,3 +376,7 @@ func TestSoloRules(t *testing.T) {
 		t.Errorf("empty seat: at %v with %d gems, result %+v; want unmoved, none, ongoing", spot{pl.X, pl.Y}, pl.Got, g.Result())
 	}
 }
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, SoloLimit)
+}

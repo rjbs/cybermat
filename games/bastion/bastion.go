@@ -88,6 +88,7 @@ var Info = game.Info{
 	Halves:   true,
 	New: func(seed uint64, opt game.Options) game.Game {
 		g := New(seed)
+		g.untimed = opt.Untimed
 		if opt.Solo {
 			g.goSolo(seed)
 		}
@@ -194,7 +195,8 @@ type Game struct {
 	events []game.Event
 	// solo is set when only player 0 defends: they face the wave alone,
 	// with nothing sent across, and win if a city stands at its end.
-	solo bool
+	solo    bool
+	untimed bool // set for a solo round with no clock (Options.Untimed)
 }
 
 func New(seed uint64) *Game {
@@ -474,7 +476,7 @@ func (g *Game) decide() {
 		switch {
 		case a.CitiesLeft() == 0:
 			g.result = game.Beaten
-		case a.quiet() || g.Tick >= Limit:
+		case a.quiet() || g.timeUp(Limit):
 			g.result = game.Win(0)
 		}
 		return
@@ -601,4 +603,10 @@ func (g *Game) View() any {
 		v.Halves[p] = h
 	}
 	return v
+}
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  A round with no clock never runs out.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
 }

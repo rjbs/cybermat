@@ -138,6 +138,9 @@ type Options struct {
 	// The game should leave that seat out of play, and judge player 0
 	// alone: Win(0) if they won, and Beaten if they lost.
 	Solo bool
+	// Untimed is set, with Solo, for a round with no clock: the game
+	// mustn't end it at its limit, nor show a clock running down.
+	Untimed bool
 }
 
 type Info struct {

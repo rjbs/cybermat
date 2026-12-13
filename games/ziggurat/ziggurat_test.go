@@ -593,3 +593,7 @@ func TestSoloSeat(t *testing.T) {
 		t.Errorf("seat 1 %+v, corner %d, count %d", g.Players[1], g.Color(Start(1)), g.Count[1])
 	}
 }
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}

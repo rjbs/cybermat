@@ -335,3 +335,7 @@ func TestSoloLeavesPlayerOneOut(t *testing.T) {
 		t.Errorf("player 1 moved: %+v", g.P[1])
 	}
 }
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}

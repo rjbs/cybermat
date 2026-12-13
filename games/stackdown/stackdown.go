@@ -65,6 +65,7 @@ var Info = game.Info{
 	Halves:   true,
 	New: func(seed uint64, opt game.Options) game.Game {
 		g := New(seed)
+		g.untimed = opt.Untimed
 		g.solo = opt.Solo
 		return g
 	},
@@ -217,7 +218,8 @@ type Game struct {
 	events []game.Event // what happened in the last Step
 	// solo is set when only player 0 plays: clear SoloLines lines before
 	// topping out or the limit, with no junk sent or coming in.
-	solo bool
+	solo    bool
+	untimed bool // set for a solo round with no clock (Options.Untimed)
 }
 
 func New(seed uint64) *Game {
@@ -297,7 +299,7 @@ func (g *Game) Step(in [2]game.Input) {
 		switch {
 		case g.P[0].Lines >= SoloLines:
 			g.result = game.Win(0)
-		case g.P[0].Out || g.Tick >= Limit:
+		case g.P[0].Out || g.timeUp(Limit):
 			g.result = game.Beaten
 		}
 		return
@@ -516,4 +518,10 @@ func (g *Game) View() any {
 		v.Solo, v.ToGo = true, max(0, SoloLines-g.P[0].Lines)
 	}
 	return v
+}
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  A round with no clock never runs out.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
 }

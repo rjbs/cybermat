@@ -74,6 +74,7 @@ var Info = game.Info{
 	Halves:   true,
 	New: func(seed uint64, opt game.Options) game.Game {
 		g := New(seed)
+		g.untimed = opt.Untimed
 		if opt.Solo {
 			g.solo, g.Lives = true, SoloLives
 		}
@@ -123,9 +124,10 @@ type Game struct {
 	events []game.Event // what happened in the last Step
 	// solo is set when only player 0 plays: they have Lives frogs left
 	// to fill SoloPads of the pads with, and Filled says which are.
-	solo   bool
-	Lives  int
-	Filled [len(Pads)]bool
+	solo    bool
+	untimed bool // set for a solo round with no clock (Options.Untimed)
+	Lives   int
+	Filled  [len(Pads)]bool
 }
 
 func New(seed uint64) *Game {
@@ -414,7 +416,7 @@ func (g *Game) decideSolo(home bool) {
 		}
 		*f = Frog{Row: Start, X: Half / 2}
 	}
-	if g.Lives <= 0 || g.Tick >= Limit {
+	if g.Lives <= 0 || g.timeUp(Limit) {
 		g.result = game.Beaten
 	}
 }
@@ -576,4 +578,10 @@ func (g *Game) View() any {
 		v.Solo, v.Lives, v.Filled, v.Need = true, g.Lives, append([]bool(nil), g.Filled[:]...), SoloPads
 	}
 	return v
+}
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  A round with no clock never runs out.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
 }

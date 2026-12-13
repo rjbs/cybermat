@@ -223,3 +223,7 @@ func TestSoloRules(t *testing.T) {
 	soloAfterTaps(t, "second pad home wins", Lane{}, 0, 1, left, Goal-1, 240, ticks(0, U), 1, Goal, [3]bool{true, true}, game.Win(0))
 	soloAfterTaps(t, "time runs out", Lane{}, Limit-1, 3, mid, 5, 240, ticks(1), 3, 5, mid, game.Beaten)
 }
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}

@@ -367,3 +367,7 @@ func TestCPURounds(t *testing.T) {
 func TestSolo(t *testing.T) {
 	gametest.CheckSolo(t, Info, 100, game.Normal, 0.5, 0)
 }
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}
