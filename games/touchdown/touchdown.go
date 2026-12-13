@@ -54,7 +54,7 @@ var Info = game.Info{
 	Key:      "touchdown",
 	Name:     "Touchdown",
 	Goal:     "Land!",
-	Controls: "←/→ rotate · ↑ or Space thrust",
+	Controls: "←/→ rotate · ↑ or Z thrust",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

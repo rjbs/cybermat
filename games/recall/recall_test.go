@@ -43,7 +43,7 @@ func deal(layout string) *Game {
 }
 
 // press is a turn of card Card at tick At: the cursor is put on it and
-// Space pressed.
+// Z pressed.
 type press struct{ At, Card int }
 
 // run steps g to tick at, making presses for the players in ps.

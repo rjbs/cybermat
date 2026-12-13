@@ -49,7 +49,7 @@ var Info = game.Info{
 	Key:      "partition",
 	Name:     "Partition",
 	Goal:     "Capture!",
-	Controls: "arrows aim, Shift turns, Space builds a wall",
+	Controls: "arrows aim, X turns, Z builds a wall",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

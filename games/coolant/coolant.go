@@ -62,7 +62,7 @@ var Info = game.Info{
 	Key:      "coolant",
 	Name:     "Coolant",
 	Goal:     "Route!",
-	Controls: "arrows move, Space lays the next pipe",
+	Controls: "arrows move, Z lays the next pipe",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

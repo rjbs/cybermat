@@ -121,8 +121,8 @@ func TestSteer(t *testing.T) {
 	steers(t, "nothing in from the innermost lane", cw(Lanes-1, 100), press(game.Up), 0, 0)
 	steers(t, "nothing out from the outermost", cw(0, 100), press(game.Down), 0, 0)
 	steers(t, "both at once is neither", mid, press(game.Up|game.Down), 0, 0)
-	steers(t, "Space is the gas", mid, hold(game.A), 1, 0)
-	steers(t, "Shift the brake", mid, hold(game.B), -1, 0)
+	steers(t, "Z is the gas", mid, hold(game.A), 1, 0)
+	steers(t, "X the brake", mid, hold(game.B), -1, 0)
 	steers(t, "both cancel out", mid, hold(game.A|game.B), 0, 0)
 	steers(t, "letting go cruises", with(mid, gas(1)), game.Input{}, 0, 0)
 }

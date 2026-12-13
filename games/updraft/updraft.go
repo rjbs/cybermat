@@ -64,7 +64,7 @@ var Info = game.Info{
 	Key:      "updraft",
 	Name:     "Updraft",
 	Goal:     "Unseat!",
-	Controls: "Tap Space to flap · ←/→ steer · strike from above",
+	Controls: "Tap Z to flap · ←/→ steer · strike from above",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

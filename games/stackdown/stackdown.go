@@ -56,7 +56,7 @@ var Info = game.Info{
 	Key:      "stackdown",
 	Name:     "Stackdown",
 	Goal:     "Survive!",
-	Controls: "←/→ move, ↑/Space turn, ↓ soft drop, Shift hard drop",
+	Controls: "←/→ move, ↑/Z turn, ↓ soft drop, X hard drop",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

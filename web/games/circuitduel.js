@@ -149,7 +149,7 @@ export function draw(ctx, v, f) {
     const y = TOP + f.setup.rows * ROW_H + 26;
     if (v.phase === 'choose') {
       const prompt = v.chooser === f.me
-        ? 'Choose a side  ←/→     Space to start'
+        ? 'Choose a side  ←/→     Z to start'
         : 'Your opponent is choosing a side';
       text(ctx, prompt, cx, y, { size: 15, color: ACCENT, spacing: 1 });
     } else {

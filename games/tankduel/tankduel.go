@@ -47,7 +47,7 @@ var Info = game.Info{
 	Key:      "tankduel",
 	Name:     "Tank Duel",
 	Goal:     "Hit!",
-	Controls: "←/→ turn, ↑ drive, ↓ back up, Space fire",
+	Controls: "←/→ turn, ↑ drive, ↓ back up, Z fire",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

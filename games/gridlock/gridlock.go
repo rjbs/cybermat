@@ -6,7 +6,7 @@
 // Every lane is lined with dots, shared, and driving over one takes it.
 // Walls part the lanes except at the middle of each side, where a car may
 // cross one lane in or out: ↑ or ↓ queues the move, and it's made at the
-// next junction the car reaches.  Space is the gas and Shift the brake.
+// next junction the car reaches.  Z is the gas and X the brake.
 //
 // If the cars meet, both crash and stall where they are, and then come
 // back as ghosts for a moment, passing through each other.  The faster a
@@ -57,7 +57,7 @@ var Info = game.Info{
 	Key:      "gridlock",
 	Name:     "Gridlock",
 	Goal:     "Collect!",
-	Controls: "↑ lane in · ↓ lane out (at the gaps) · Space gas · Shift brake",
+	Controls: "↑ lane in · ↓ lane out (at the gaps) · Z gas · X brake",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

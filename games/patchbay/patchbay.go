@@ -50,7 +50,7 @@ var Info = game.Info{
 	Key:      "patchbay",
 	Name:     "Patchbay",
 	Goal:     "Connect!",
-	Controls: "arrows move · Space turns right · Shift turns left · light every tile",
+	Controls: "arrows move · Z turns right · X turns left · light every tile",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

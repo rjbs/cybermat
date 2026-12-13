@@ -64,7 +64,7 @@ func top(g *Game, p, n int) []string {
 
 // place lays out rows, with the source pointing east, puts player 0's
 // cursor at x, y, deals kind next and makes them busy for busy ticks, then
-// presses Space, after the coolant has started if flowing is set.  It
+// presses Z, after the coolant has started if flowing is set.  It
 // checks the rows after, and how long the player is then busy.
 func place(t *testing.T, name string, rows []string, x, y int, kind byte, busy int, flowing bool, want []string, wantBusy int) {
 	t.Helper()
@@ -265,7 +265,7 @@ func TestEndings(t *testing.T) {
 
 // events lays out rows for both players, with the source pointing east,
 // puts player 0's cursor at x, y with kind next, and runs from tick for
-// ticks, pressing Space first if press is set.  It checks player 0's
+// ticks, pressing Z first if press is set.  It checks player 0's
 // events, each written as kind@x,y, in cells from the grid's top left.
 func events(t *testing.T, name string, rows []string, x, y int, kind byte, press bool, tick, ticks int, want []string) {
 	t.Helper()

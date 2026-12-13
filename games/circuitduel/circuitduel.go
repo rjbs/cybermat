@@ -16,7 +16,7 @@ var Info = game.Info{
 	Key:      "circuitduel",
 	Name:     "Circuit Duel",
 	Goal:     "Take over!",
-	Controls: "←/→ pick a side · ↑/↓ move · Space fire a pulse",
+	Controls: "←/→ pick a side · ↑/↓ move · Z fire a pulse",
 	Limit:    (engine.ChooseTicks + engine.RoundTicks + engine.TickHz) * ratio,
 	New: func(seed uint64, opt game.Options) game.Game {
 		// The player trailing in the series picks the side; if level,

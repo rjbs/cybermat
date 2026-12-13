@@ -73,7 +73,7 @@ func TestSteering(t *testing.T) {
 		[]game.Buttons{R, R}, flat(Amber, Green, 4, 14))
 	steer(t, "turns clockwise, left half up", nil, ag, []game.Buttons{U}, upright(Amber, Green, 3, 5))
 	steer(t, "turns twice, halves swapped", nil, ag, []game.Buttons{U, U}, Capsule{Colors: ag.Colors, Rot: 2, X: 3, Y: 5})
-	steer(t, "Shift turns back", nil, ag, []game.Buttons{B}, Capsule{Colors: ag.Colors, Rot: 3, X: 3, Y: 5})
+	steer(t, "X turns back", nil, ag, []game.Buttons{B}, Capsule{Colors: ag.Colors, Rot: 3, X: 3, Y: 5})
 	steer(t, "stands up in the top row, a row down", nil, flat(Amber, Green, 3, 0), []game.Buttons{U},
 		upright(Amber, Green, 3, 1))
 	steer(t, "lies down off the right wall", nil, upright(Amber, Green, 7, 5), []game.Buttons{U},

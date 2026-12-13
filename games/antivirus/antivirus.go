@@ -59,7 +59,7 @@ var Info = game.Info{
 	Key:      "antivirus",
 	Name:     "Antivirus",
 	Goal:     "Purge!",
-	Controls: "←/→ move, ↑/Space turn, Shift turn back, ↓ drop",
+	Controls: "←/→ move, ↑/Z turn, X turn back, ↓ drop",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

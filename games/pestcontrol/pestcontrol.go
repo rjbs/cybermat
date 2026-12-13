@@ -78,7 +78,7 @@ var Info = game.Info{
 	Key:      "pestcontrol",
 	Name:     "Pest Control",
 	Goal:     "Kick!",
-	Controls: "←/→ run · Space jump · bump pests from below, then kick them",
+	Controls: "←/→ run · Z jump · bump pests from below, then kick them",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

@@ -59,7 +59,7 @@ var Info = game.Info{
 	Key:      "skyline",
 	Name:     "Skyline",
 	Goal:     "Lob!",
-	Controls: "←/→ aim, ↑/↓ power, Space throw",
+	Controls: "←/→ aim, ↑/↓ power, Z throw",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

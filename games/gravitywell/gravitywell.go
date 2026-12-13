@@ -62,7 +62,7 @@ var Info = game.Info{
 	Key:      "gravitywell",
 	Name:     "Gravity Well",
 	Goal:     "Destroy!",
-	Controls: "←/→ rotate · ↑ thrust · Space fire",
+	Controls: "←/→ rotate · ↑ thrust · Z fire",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

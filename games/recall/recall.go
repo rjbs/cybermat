@@ -55,7 +55,7 @@ var Info = game.Info{
 	Key:      "recall",
 	Name:     "Recall",
 	Goal:     "Match!",
-	Controls: "arrows move, Space turns a card",
+	Controls: "arrows move, Z turns a card",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

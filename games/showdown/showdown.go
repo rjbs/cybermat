@@ -70,7 +70,7 @@ var Info = game.Info{
 	Key:      "showdown",
 	Name:     "Showdown",
 	Goal:     "Draw!",
-	Controls: "↑/↓/←/→ move, Shift aims up/level/down, Space fires",
+	Controls: "↑/↓/←/→ move, X aims up/level/down, Z fires",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {

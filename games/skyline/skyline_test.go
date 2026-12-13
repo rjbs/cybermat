@@ -127,7 +127,7 @@ func TestNearestMiss(t *testing.T) {
 	atTheBell(t, "level misses tie", [2]float64{50, 50}, game.Tie)
 }
 
-// throwsAfter has player 0 hold Space for ticks ticks and says how many
+// throwsAfter has player 0 hold Z for ticks ticks and says how many
 // charges they should have thrown.
 func throwsAfter(t *testing.T, name string, ticks, want int) {
 	t.Helper()

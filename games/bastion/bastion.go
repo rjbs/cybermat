@@ -81,7 +81,7 @@ var Info = game.Info{
 	Key:      "bastion",
 	Name:     "Bastion",
 	Goal:     "Defend!",
-	Controls: "arrows aim, Space fires from the left base, Shift from the right",
+	Controls: "arrows aim, Z fires from the left base, X from the right",
 	Limit:    Limit,
 	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
