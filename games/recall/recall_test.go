@@ -387,3 +387,153 @@ func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.1)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.1)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.6, 0)
+}
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}
+
+// Ticks from the start of a solo round to its board turned down.
+const shown = Preview + F
+
+// solo deals layout to player 0 alone, face down as if just after its
+// preview, with mistakes left.
+func solo(layout string, mistakes int) *Game {
+	g := deal(layout)
+	g.solo, g.mistakes, g.Tick = true, mistakes, shown
+	return g
+}
+
+// late is presses made as many ticks after a solo board turns down.
+func late(presses []press) []press {
+	var out []press
+	for _, pr := range presses {
+		out = append(out, press{pr.At + shown, pr.Card})
+	}
+	return out
+}
+
+// soloTurns has player 0, alone with mistakes left, make presses on
+// layout until tick at or the round ends, and checks the misses left, the
+// result, and the events, each written kind:player.
+func soloTurns(t *testing.T, name, layout string, mistakes int, presses []press, at int, wantMistakes int, want game.Result, events []string) {
+	t.Helper()
+	g := solo(layout, mistakes)
+	var got []string
+	for g.Tick < at+shown && !g.result.Done {
+		run(g, []int{0}, late(presses), g.Tick+1)
+		for _, ev := range g.Events() {
+			got = append(got, fmt.Sprintf("%s:%d", ev.Kind, ev.Player))
+		}
+	}
+	if g.mistakes != wantMistakes || g.Result() != want || !slices.Equal(got, events) {
+		t.Errorf("%s: mistakes %d, result %+v, events %v; want %d, %+v, %v",
+			name, g.mistakes, g.Result(), got, wantMistakes, want, events)
+	}
+}
+
+// soloClock has player 0, alone and untimed or not, step to tick, and
+// checks the result.
+func soloClock(t *testing.T, name string, untimed bool, tick int, want game.Result) {
+	t.Helper()
+	g := solo(pairsInRows, 3)
+	g.untimed, g.Tick = untimed, tick-1
+	g.Step([2]game.Input{})
+	if got := g.Result(); got != want {
+		t.Errorf("%s: result %+v, want %+v", name, got, want)
+	}
+}
+
+func TestSoloRules(t *testing.T) {
+	L := pairsInRows
+	soloTurns(t, "a pair costs nothing", L, 3, []press{{1, 0}, {F + 1, 1}}, 2*F+M, 3, game.Ongoing,
+		[]string{"fire:0", "fire:0", "score:0"})
+	soloTurns(t, "a miss costs one", L, 3, []press{{1, 0}, {F + 1, 2}}, 3*F+S, 2, game.Ongoing,
+		[]string{"fire:0", "fire:0", "hit:0"})
+	soloTurns(t, "the last miss loses", L, 1, []press{{1, 0}, {F + 1, 2}}, 3*F+S, 0, game.Beaten,
+		[]string{"fire:0", "fire:0", "destroyed:0"})
+	soloTurns(t, "the last pair wins", "-a-- ---- ---a ----", 1, []press{{1, 1}, {F + 1, 11}}, 3*F, 1, game.Win(0),
+		[]string{"fire:0", "fire:0", "score:0", "cleared:0"})
+
+	soloClock(t, "before the limit", false, Limit-1, game.Ongoing)
+	soloClock(t, "the limit loses", false, Limit, game.Beaten)
+	soloClock(t, "untimed, the limit passes", true, Limit, game.Ongoing)
+}
+
+// preview starts seed's solo round, idle, and checks at tick at how many
+// of player 0's cards are up, whether they're locked out, and that the
+// view shows the face of every card that isn't down and of none that is.
+func preview(t *testing.T, name string, seed uint64, at int, wantUp string, wantLocked bool) {
+	t.Helper()
+	g := Info.New(seed, game.Options{Solo: true}).(*Game)
+	run(g, nil, nil, at)
+	b := g.View().(view).Players[0]
+	if got := cards(g, 0); got != wantUp || b.Locked != wantLocked {
+		t.Errorf("%s: cards %q, locked %v; want %q, %v", name, got, b.Locked, wantUp, wantLocked)
+	}
+	for i, c := range b.Cards {
+		if (c.Face >= 0) != (c.State != "down") {
+			t.Errorf("%s, card %d: %s with face %d", name, i, c.State, c.Face)
+		}
+	}
+}
+
+func TestSoloPreview(t *testing.T) {
+	preview(t, "shown at the start", 1, 0, "UUUU UUUU UUUU UUUU", true)
+	preview(t, "shown to the end", 2, Preview-1, "UUUU UUUU UUUU UUUU", true)
+	preview(t, "turning down", 3, Preview, "vvvv vvvv vvvv vvvv", true)
+	preview(t, "turned down", 4, shown, ".... .... .... ....", false)
+}
+
+// soloSecret plays presses on player 0's board of seed's solo round, the
+// preview over, then checks that the view and setup sent are the same if
+// the cards face down on either board are dealt differently.
+func soloSecret(t *testing.T, name string, seed uint64, presses []press, at int) {
+	t.Helper()
+	g := Info.New(seed, game.Options{Solo: true}).(*Game)
+	run(g, []int{0}, late(presses), at+shown)
+	sent := func() string {
+		b, err := json.Marshal([]any{g.Setup(), g.View()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	before := sent()
+	for p := range g.P {
+		var down []*Card
+		for i := range g.P[p].Cards {
+			if c := &g.P[p].Cards[i]; c.State == Down {
+				down = append(down, c)
+			}
+		}
+		for i := range down[1:] {
+			down[i].Face, down[i+1].Face = down[i+1].Face, down[i].Face
+		}
+	}
+	if now := sent(); now != before {
+		t.Errorf("%s: what's sent changed with the faces down:\n%s\n%s", name, before, now)
+	}
+}
+
+func TestSoloSecrets(t *testing.T) {
+	soloSecret(t, "the preview over", 1, nil, 0)
+	soloSecret(t, "a card up", 2, []press{{1, 5}}, F+5)
+	soloSecret(t, "a miss turning down", 3, []press{{1, 5}, {F + 1, 10}}, 2*F+S+3)
+}
+
+// TestSoloLeavesPlayerOneOut checks that, alone, player 1's board stays as
+// it was dealt and their cursor unmoved, whatever their input.
+func TestSoloLeavesPlayerOneOut(t *testing.T) {
+	g := Info.New(7, game.Options{Solo: true}).(*Game)
+	before := g.P[1]
+	for range 600 {
+		g.Step([2]game.Input{{}, {Held: game.Right, Pressed: game.Right | game.A}})
+	}
+	if g.P[1] != before {
+		t.Errorf("player 1 moved: %+v", g.P[1])
+	}
+}

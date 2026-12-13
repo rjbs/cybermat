@@ -6,8 +6,11 @@
 // ink.  A pair found lights in its player's color, then stays behind as a
 // dim ghost once taken.  A card turning is squashed across to nothing and
 // back, its face appearing halfway.
+//
+// Alone, only player 0's board is drawn: while it's shown to be memorized,
+// a draining bar runs over it, and their misses left are hearts.
 
-import { PLAYER, INK, DIM, MUTE, ACCENT, BG, GRID, box, stroke, circle, text } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, ACCENT, BG, GRID, box, solid, stroke, circle, text, heart } from '../style.js';
 
 // polar is the point at angle a (in turns, 0 straight up, clockwise) and
 // radius r from (x, y).
@@ -140,7 +143,7 @@ function card(ctx, c, x, y, s, color, shown) {
   ctx.restore();
 }
 
-function board(ctx, w, p, f) {
+function board(ctx, v, w, p, f) {
   const s = f.setup, color = PLAYER[p];
   const x0 = s.boardX[p], top = s.top;
   const wide = s.cols * s.cardW + (s.cols - 1) * s.gap;
@@ -169,15 +172,38 @@ function board(ctx, w, p, f) {
   ctx.restore();
 
   const mid = x0 + wide / 2;
-  text(ctx, `${w.pairs}`, mid - 8, top - 40, { size: 30, weight: 700, color, blur: 8, align: 'right' });
-  text(ctx, `/ ${s.pairs} PAIRS`, mid, top - 36, { size: 13, color: MUTE, spacing: 2, align: 'left' });
+  if (v.solo) {
+    soloHeader(ctx, v, w, x0, wide, top, s, color);
+  } else {
+    text(ctx, `${w.pairs}`, mid - 8, top - 40, { size: 30, weight: 700, color, blur: 8, align: 'right' });
+    text(ctx, `/ ${s.pairs} PAIRS`, mid, top - 36, { size: 13, color: MUTE, spacing: 2, align: 'left' });
+  }
   if (f.me === p) {
     text(ctx, 'YOU', mid, top + tall + 26, { size: 13, color, spacing: 3 });
   }
 }
 
+// soloHeader draws, over a solo player's board, the pairs taken, or while
+// the board is shown to be memorized a bar draining away, and the misses
+// left as hearts.
+function soloHeader(ctx, v, w, x0, wide, top, s, color) {
+  if (v.memorize > 0) {
+    text(ctx, 'MEMORIZE', x0, top - 40, { size: 13, color: MUTE, spacing: 3, align: 'left' });
+    const gy = top - 18, frac = v.memorize / s.preview;
+    stroke(ctx, [[x0, gy], [x0 + wide, gy]], DIM, { width: 4, blur: 0 });
+    solid(ctx, x0, gy - 2, frac * wide, 4, color, { blur: 8 });
+  } else {
+    text(ctx, `${w.pairs}`, x0, top - 40, { size: 30, weight: 700, color, blur: 8, align: 'left' });
+    text(ctx, `/ ${s.pairs} PAIRS`, x0 + 26, top - 36, { size: 13, color: MUTE, spacing: 2, align: 'left' });
+  }
+  const left = v.mistakes ?? 0;
+  for (let i = 0; i < v.of; i++) {
+    heart(ctx, x0 + wide - 9 - (v.of - 1 - i) * 26, top - 40, 9, color, { lost: i >= left });
+  }
+}
+
 export function draw(ctx, v, f) {
-  v.players.forEach((w, p) => board(ctx, w, p, f));
+  v.players.forEach((w, p) => { if (!v.solo || p === 0) board(ctx, v, w, p, f); });
 }
 
 // icon draws the game's emblem for a washing machine's window: centred

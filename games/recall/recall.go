@@ -9,6 +9,10 @@
 // a miss, so guessing loses to remembering.  The first to take every pair
 // wins; at the limit, whoever has more pairs wins, and level counts go to
 // whoever got there first.
+//
+// Alone, a player is shown their whole board face up for a moment to
+// memorize, then it turns down, and they must take every pair with no
+// more than a few misses, before the clock runs out if there is one.
 package recall
 
 import (
@@ -37,6 +41,12 @@ const (
 	AutoRepeat = 6
 
 	Limit = 45 * game.TickHz
+
+	// Preview is how long a solo player's board is shown face up before
+	// it turns down, and Mistakes how many misses they may make: the
+	// last one loses.
+	Preview  = 3 * game.TickHz
+	Mistakes = 3
 )
 
 // The boards are drawn with cards CardW by CardH pixels and Gap apart,
@@ -57,7 +67,16 @@ var Info = game.Info{
 	Goal:     "Match!",
 	Controls: "arrows move, Z turns a card",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		g.untimed = opt.Untimed
+		if opt.Solo {
+			g.goSolo()
+		}
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -111,6 +130,11 @@ type Game struct {
 	P      [2]Player
 	result game.Result
 	events []game.Event // what happened in the last Step
+	// solo is set when only player 0 plays: their board starts face up
+	// for Preview ticks, and they have mistakes misses left to make.
+	solo     bool
+	mistakes int
+	untimed  bool // set for a solo round with no clock (Options.Untimed)
 }
 
 // New deals each player the same pairs, in a different order.
@@ -136,13 +160,32 @@ func New(seed uint64) *Game {
 	return g
 }
 
+// goSolo makes g a round for player 0 alone, their cards turned up to be
+// memorized.
+func (g *Game) goSolo() {
+	g.solo, g.mistakes = true, Mistakes
+	for i := range g.P[0].Cards {
+		g.P[0].Cards[i].State = Up
+	}
+}
+
 func (g *Game) Step(in [2]game.Input) {
 	g.events = g.events[:0]
 	if g.result.Done {
 		return
 	}
 	g.Tick++
+	if g.solo && g.Tick == Preview {
+		for i := range g.P[0].Cards {
+			if c := &g.P[0].Cards[i]; c.State == Up {
+				*c = Card{Face: c.Face, State: Falling}
+			}
+		}
+	}
 	for p := range g.P {
+		if g.solo && p == 1 {
+			continue
+		}
 		g.control(p, in[p])
 		g.advance(p)
 	}
@@ -214,6 +257,9 @@ func (g *Game) advance(p int) {
 	case Second:
 		if a.Face != b.Face {
 			pl.Stage, pl.Wait = Miss, MissShow
+			if g.solo {
+				g.mistake(p)
+			}
 			return
 		}
 		pl.Stage, pl.Wait = Match, MatchShow
@@ -241,8 +287,32 @@ func (g *Game) advance(p int) {
 	}
 }
 
+// mistake takes one of a solo player p's misses left, for the two cards
+// they've just turned.
+func (g *Game) mistake(p int) {
+	g.mistakes--
+	kind := game.Hit
+	if g.mistakes == 0 {
+		kind = game.Destroyed
+	}
+	x0, y0 := cardCenter(p, g.P[p].Picks[0])
+	x1, y1 := cardCenter(p, g.P[p].Picks[1])
+	g.events = append(g.events, game.Event{Kind: kind, Player: p, X: (x0 + x1) / 2, Y: (y0 + y1) / 2})
+}
+
 // decide ends the round once someone has every pair, or at the limit.
+// Alone, player 0 wins by taking every pair, and loses by running out of
+// misses or of time.
 func (g *Game) decide() game.Result {
+	if g.solo {
+		switch {
+		case g.P[0].Pairs == Pairs:
+			return game.Win(0)
+		case g.mistakes == 0 || g.timeUp(Limit):
+			return game.Beaten
+		}
+		return game.Ongoing
+	}
 	if g.P[0].Pairs < Pairs && g.P[1].Pairs < Pairs && g.Tick < Limit {
 		return game.Ongoing
 	}
@@ -263,6 +333,12 @@ func (g *Game) compare() game.Result {
 }
 
 func (g *Game) Result() game.Result { return g.result }
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  An untimed round's never does.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
+}
 
 const (
 	boardW = Cols*CardW + (Cols-1)*Gap
@@ -305,15 +381,22 @@ type setup struct {
 	FlipTicks int        `json:"flipTicks"`
 	MatchShow int        `json:"matchShow"`
 	MissShow  int        `json:"missShow"`
+	// Preview is how long a solo player's board is shown before it
+	// turns down; it's left out when two play.
+	Preview int `json:"preview,omitempty"`
 }
 
 func (g *Game) Setup() any {
-	return setup{
+	s := setup{
 		Cols: Cols, Rows: Rows, Pairs: Pairs,
 		CardW: CardW, CardH: CardH, Gap: Gap, Top: BoardTop,
 		BoardX:    [2]float64{boardX(0), boardX(1)},
 		FlipTicks: FlipTicks, MatchShow: MatchShow, MissShow: MissShow,
 	}
+	if g.solo {
+		s.Preview = Preview
+	}
+	return s
 }
 
 type spot struct {
@@ -343,12 +426,24 @@ type playerView struct {
 	Wait   int    `json:"wait"`
 }
 
+// view is both boards.  In a solo round, it also gives player 0's misses
+// left of Of, and while their board is shown to be memorized, the ticks
+// left of that.
 type view struct {
-	Players [2]playerView `json:"players"`
+	Players  [2]playerView `json:"players"`
+	Solo     bool          `json:"solo,omitempty"`
+	Mistakes int           `json:"mistakes,omitempty"`
+	Of       int           `json:"of,omitempty"`
+	Memorize int           `json:"memorize,omitempty"`
 }
 
 func (g *Game) View() any {
-	return view{Players: [2]playerView{g.board(0), g.board(1)}}
+	v := view{Players: [2]playerView{g.board(0), g.board(1)}}
+	if g.solo {
+		v.Solo, v.Mistakes, v.Of = true, g.mistakes, Mistakes
+		v.Memorize = max(0, Preview-g.Tick)
+	}
+	return v
 }
 
 // board is player p's board as anyone may see it.  It's all a CPU gets to
@@ -358,7 +453,7 @@ func (g *Game) board(p int) playerView {
 	w := playerView{
 		Cursor: spot{pl.CX, pl.CY},
 		Pairs:  pl.Pairs,
-		Locked: pl.Stage != Ready && pl.Stage != Open,
+		Locked: pl.Stage != Ready && pl.Stage != Open || g.solo && g.Tick < Preview+FlipTicks,
 	}
 	for _, c := range pl.Cards {
 		v := cardView{State: stateNames[c.State], T: c.T, Face: -1}

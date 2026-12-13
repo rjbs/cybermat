@@ -13,12 +13,15 @@ type skill struct {
 	// recall is how long, in seconds, a card seen is remembered before
 	// it's even odds that it has been forgotten.
 	recall float64
+	// glance is the chance that a card shown face up while a solo board is
+	// memorized is taken in.
+	glance float64
 }
 
 var skills = []skill{
-	game.Easy:   {think: 20, move: 8, recall: 8},
-	game.Normal: {think: 16, move: 7, recall: 20},
-	game.Hard:   {think: 10, move: 5, recall: 180},
+	game.Easy:   {think: 20, move: 8, recall: 8, glance: 0.4},
+	game.Normal: {think: 16, move: 7, recall: 20, glance: 0.55},
+	game.Hard:   {think: 10, move: 5, recall: 180, glance: 0.85},
 }
 
 type CPU struct {
@@ -30,6 +33,7 @@ type CPU struct {
 	// recorded as one more than the face, so that 0 is a card unknown.
 	known   [Cards]int
 	looked  bool // whether it has looked since it was last locked out
+	glanced bool // whether it has taken in a solo board shown to memorize
 	wait    int
 	planned bool
 	target  int
@@ -41,10 +45,16 @@ type CPU struct {
 // may turn a card, it looks a moment, chooses one, steers the cursor
 // there a press at a time, and turns it: one of a pair it knows if it
 // knows one, the partner of the card already up if it knows that, and
-// otherwise one it doesn't know.
+// otherwise one it doesn't know.  Alone, it takes in only some of the
+// board it's shown to memorize, as a person would.
 func (c *CPU) Think(gg game.Game) game.Input {
-	b := gg.(*Game).board(c.player)
-	c.look(b)
+	g := gg.(*Game)
+	b := g.board(c.player)
+	if g.solo && g.Tick < Preview+FlipTicks {
+		c.memorize(b)
+	} else {
+		c.look(b)
+	}
 	if b.Locked {
 		c.planned, c.looked = false, false
 		return game.Input{}
@@ -94,6 +104,20 @@ func (c *CPU) look(b playerView) {
 			c.known[i] = card.Face + 1
 		case c.known[i] > 0 && c.rng.Float64() < forget:
 			c.known[i] = 0
+		}
+	}
+}
+
+// memorize takes in board b, shown face up to memorize, the first time
+// it's seen: each card's face is remembered only by chance.
+func (c *CPU) memorize(b playerView) {
+	if c.glanced {
+		return
+	}
+	c.glanced = true
+	for i, card := range b.Cards {
+		if card.Face >= 0 && c.rng.Float64() < c.skill.glance {
+			c.known[i] = card.Face + 1
 		}
 	}
 }
