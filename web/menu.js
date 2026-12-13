@@ -39,6 +39,7 @@ const TURN = 9000; // ms per turn of an icon
 const MODES = [
   { key: 'classic', label: 'CLASSIC', note: 'Every game on the wall · three in a row takes it' },
   { key: 'custom', label: 'CUSTOM', note: 'Choose which games fill the wall' },
+  { key: 'survival', label: 'SURVIVAL', note: 'Alone, with three machines · how many games can you win?' },
 ];
 // CODE is the way into the system menu, and SYSTEM what's on it.
 const CODE = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'b', 'a'];
@@ -135,9 +136,15 @@ export function createMenu(ctl) {
     top: {
       key(a) {
         if (a === 'up' || a === 'down') m.focus.top = cycle(m.focus.top, a === 'up' ? -1 : 1, MODES.length);
-        if (a === 'a') {
+        if (a === 'a' && !modes()[m.focus.top].off) {
           m.mode = MODES[m.focus.top].key;
-          go('opponent');
+          // Survival is played alone, so there's no opponent to choose.
+          if (m.mode === 'survival') {
+            ctl.toCPU();
+            ctl.start({ mode: 'survival' });
+          } else {
+            go('opponent');
+          }
         }
         if (a === 'b' && ctl.connection() === 'cpu') {
           reset('attract');
@@ -146,10 +153,10 @@ export function createMenu(ctl) {
       },
       draw(ctx, t) {
         const cy = HUD + (H - HUD) / 2;
-        text(ctx, TITLE, W / 2, cy - 150, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
+        text(ctx, TITLE, W / 2, cy - 170, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
         text(ctx, 'Nine machines.  Win a game to claim its machine.  Three in a row takes the wall.',
-          W / 2, cy - 92, { size: 17, color: MUTE });
-        list(ctx, MODES, m.focus.top, cy - 20, t);
+          W / 2, cy - 112, { size: 17, color: MUTE });
+        list(ctx, modes(), m.focus.top, cy - 50, t);
         hint(ctx, ctl.connection() === 'cpu' ? '↑ ↓ move · Z choose · X back' : '↑ ↓ move · Z choose');
       },
     },
@@ -327,6 +334,13 @@ export function createMenu(ctl) {
       text(ctx, 'INSERT COIN', W / 2, cy + 40, { size: 22, weight: 700, color: ACCENT, blur: 8, spacing: 4 });
     }
   };
+
+  // modes is the top menu's items, survival off if no game has a solo
+  // round.
+  function modes() {
+    const solo = ctl.games().some(g => g.solo);
+    return MODES.map(x => x.key === 'survival' && !solo ? { ...x, off: true } : x);
+  }
 
   function toggle(key) {
     const chosen = picked();

@@ -18,7 +18,10 @@ It opens in attract mode: a demo of CPU against CPU, silent, until a key is
 pressed (no coin needed).  That key goes to the menus, all on the board:
 Classic fills the wall with every game, and Custom lets you choose which.
 Either way, you choose an opponent: the CPU at one of three skills, or a
-friend.  The keys are an emulator's: the arrows, Z and X for the A and B
+friend.  Survival is played alone, with three machines of your own: games
+come up one after another, each lost breaks a machine, and the run is over
+when none is left.  Only games with a solo round (`Info.Solo`) turn up in
+it.  The keys are an emulator's: the arrows, Z and X for the A and B
 buttons, and Enter for Start.  In the menus, Z (or Enter) is OK and X is
 back.  Left alone in the menus for a minute, or at the end of a series for
 twenty seconds, it goes back to attract mode.
@@ -75,6 +78,12 @@ round, and any size or limit the renderer needs, in its setup, and report
 what happens as events; `games/volley` shows both.  Add a renderer in
 `web/games/` named for its key, drawing with `style.js` from the view and
 `frame.setup`, and add the game to `games.All`.
+
+To put a game in survival, set `Info.Solo` and handle `Options.Solo`: leave
+seat 1 out of play, and judge player 0 alone, `game.Win(0)` or
+`game.Beaten`.  Test it with `gametest.CheckSolo`.  If the play area is two
+halves, player 0's on the left, set `Info.Halves` too, and survival shows
+that half alone, centred.
 
 ## The website
 

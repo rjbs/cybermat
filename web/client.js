@@ -18,6 +18,7 @@ import * as sound from './sound.js';
 import * as net from './netstats.js';
 import { drawWall, lineAt, LINE_START, LINE_DRAW, LINE_DONE } from './wall.js';
 import { createMenu } from './menu.js';
+import { MARGIN, drawMargins, resultLines, overLines } from './survival.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
   backdrop, scanlines, text, box, solid, stroke, explosion,
@@ -54,6 +55,7 @@ const view = {
   endedAt: null, // when the round in its result phase ended
   decidedAt: null, // when the series was decided, for the wall's last moments
   lastWon: -1, // the machine played last, which the series' end lights up
+  brokeAt: -Infinity, // when a survival run's last machine broke
   idleSince: 0, // when anything last happened, for starting a demo
   setup: null, // the round's setup, if its game sends one
   recent: [], // the game's recent events, each stamped with when it came
@@ -112,9 +114,10 @@ const handlers = {
     if (m.phase === 'result' && view.state?.phase !== 'result') view.endedAt = performance.now();
     if (m.phase !== 'result') view.endedAt = null;
     if (m.chosen >= 0) view.lastWon = m.chosen;
+    if (m.survival && m.survival.lives < (view.state?.survival?.lives ?? m.survival.lives)) view.brokeAt = performance.now();
     if (m.phase === 'over' && view.state?.phase !== 'over') {
       view.decidedAt = performance.now();
-      if (!m.demo) cheer(m);
+      if (!m.demo && !m.survival) cheer(m);
     }
     if (m.tick === 0) view.setup = m.setup ?? null;
     if (m.phase === 'intro' && m.tick === 0) view.recent = [];
@@ -391,6 +394,13 @@ function drawGame(st, dim, after) {
   ctx.beginPath();
   ctx.rect(0, 0, AREA.w, AREA.h);
   ctx.clip();
+  // A game of halves, played alone, shows only player 0's half, centred.
+  if (st.survival && gameInfo(st.game)?.halves) {
+    ctx.translate(MARGIN, 0);
+    ctx.beginPath();
+    ctx.rect(0, 0, AREA.w / 2, AREA.h);
+    ctx.clip();
+  }
   mod.draw(ctx, st.view, {
     ...seats(), t: now, area: AREA, after,
     setup: view.setup, recent,
@@ -433,6 +443,7 @@ function drawHud(st) {
   stroke(ctx, [[0, HUD - 0.5], [W, HUD - 0.5]], DIM, { width: 1, blur: 0 });
 
   if (st.demo) return drawDemo();
+  if (st.survival) return drawSurvivalHud(st);
   text(ctx, seats().names[0], 24, 20, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 2 });
   text(ctx, seats().names[1], W - 24, 20, { align: 'right', color: PLAYER[1], size: 16, weight: 700, spacing: 2 });
   pips(24, 0, 1);
@@ -450,16 +461,28 @@ function drawHud(st) {
   }
   text(ctx, title, W / 2, 20, { size: 15, color, spacing: 3 });
 
-  if (st.phase === 'play' || st.phase === 'pick') {
-    // A game may supply its own clock, [elapsed, total], for a timer that
-    // isn't simply the round's limit.
-    const [done, total] = st.view?.clock ?? [st.tick, st.limit];
-    const frac = Math.max(0, 1 - done / total);
-    ctx.fillStyle = DIM;
-    ctx.fillRect(W / 2 - 160, 38, 320, 4);
-    ctx.fillStyle = frac < 0.2 ? ACCENT : INK;
-    ctx.fillRect(W / 2 - 160, 38, 320 * frac, 4);
-  }
+  if (st.phase === 'play' || st.phase === 'pick') clock(st);
+}
+
+// clock is the bar under the HUD's title, running down the time left.  A
+// game may supply its own clock, [elapsed, total], for a timer that isn't
+// simply the round's limit.
+function clock(st) {
+  const [done, total] = st.view?.clock ?? [st.tick, st.limit];
+  const frac = Math.max(0, 1 - done / total);
+  ctx.fillStyle = DIM;
+  ctx.fillRect(W / 2 - 160, 38, 320, 4);
+  ctx.fillStyle = frac < 0.2 ? ACCENT : INK;
+  ctx.fillRect(W / 2 - 160, 38, 320 * frac, 4);
+}
+
+// drawSurvivalHud is the strip above a survival run: the run's name, the
+// round and its game, and the clock.
+function drawSurvivalHud(st) {
+  text(ctx, 'SURVIVAL', 24, HUD / 2, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 3 });
+  const info = gameInfo(st.game);
+  if (info) text(ctx, `ROUND ${st.round}  ·  ${info.name.toUpperCase()}`, W / 2, 20, { size: 15, color: INK, spacing: 3 });
+  if (st.phase === 'play') clock(st);
 }
 
 // card is a band across the board, centred on y, with lines of text on
@@ -504,6 +527,7 @@ function nameWins(p) {
 }
 
 function drawResult(st) {
+  if (st.survival) return card(resultLines(st), { tall: 140 });
   const w = st.winner;
   card([
     [w < 0 ? 'DRAW' : `${nameWins(w)} THE MACHINE`, -12,
@@ -576,10 +600,14 @@ function frame() {
     } else {
       drawGame(st, !live && !settling, after);
     }
+    if (st.survival) drawMargins(ctx, st.survival, performance.now(), view.brokeAt);
     drawHud(st);
     if (st.phase === 'intro') drawIntro(st);
     if (st.phase === 'result' && !settling) drawResult(st);
-    if (st.phase === 'over') drawOver(st);
+    if (st.phase === 'over') {
+      if (st.survival) card(overLines(st, view.hello?.host), { tall: 180 });
+      else drawOver(st);
+    }
     if (view.notice && !live && !st.demo) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
   }
   if (view.net) net.draw(ctx, !!st?.demo);
