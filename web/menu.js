@@ -38,9 +38,13 @@ const TURN = 9000; // ms per turn of an icon
 
 const MODES = [
   { key: 'classic', label: 'CLASSIC', note: 'Every game on the wall · three in a row takes it' },
-  { key: 'custom', label: 'CUSTOM', note: 'Choose which games fill the wall' },
-  { key: 'survival', label: 'SURVIVAL', note: 'Alone, with three machines · how many games can you win?' },
+  { key: 'spin', label: 'SPIN CYCLE', note: 'The timer is running · keep the machines running too!' },
+  { key: 'delicate', label: 'DELICATE CYCLE', note: 'Just play some games, as long as you like' },
+  { key: 'custom', label: 'CUSTOM', note: 'Choose the cycle, and which games are in it' },
 ];
+// CYCLES are what CUSTOM chooses among, and SOLO the ones played alone.
+const CYCLES = MODES.filter(x => x.key !== 'custom');
+const SOLO = ['spin', 'delicate'];
 // CODE is the way into the system menu, and SYSTEM what's on it.
 const CODE = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'b', 'a'];
 const SYSTEM = [
@@ -59,9 +63,10 @@ export function createMenu(ctl) {
     // opponent, invite or games.  A guest sees only their own screen.
     screen: 'attract',
     stack: [], // the screens to go back to
-    mode: 'classic',
+    mode: 'classic', // classic, spin or delicate
+    custom: false, // whether the games are to be chosen
     skill: 1,
-    focus: { top: 0, opponent: 1, invite: 0, games: 0, system: 0, sounds: 0 },
+    focus: { top: 0, cycle: 0, opponent: 1, invite: 0, games: 0, system: 0, sounds: 0 },
     typed: [], // the last keys pressed on the top menu or in attract mode
     picked: null, // the chosen games' keys, once the games are known
     // holding is set while OK is held on a game: since when, on which
@@ -100,8 +105,27 @@ export function createMenu(ctl) {
   // onward leaves the opponent screens: classic starts at once, and
   // custom goes on to choose its games.
   function onward() {
-    if (m.mode === 'classic') ctl.start({ skill: m.skill, games: [] });
+    if (!m.custom) ctl.start({ skill: m.skill, games: [] });
     else go('games');
+  }
+
+  // begin begins the given mode, from the top menu or custom's choice of
+  // cycle: a solo cycle needs no opponent, and starts at once unless its
+  // games are to be chosen.
+  function begin(mode, custom) {
+    m.mode = mode;
+    m.custom = custom;
+    if (!SOLO.includes(mode)) return go('opponent');
+    ctl.toCPU();
+    if (custom) go('games');
+    else ctl.start({ mode });
+  }
+
+  // offered is the games the game select offers: for a solo cycle, only
+  // those with a solo round.
+  function offered() {
+    const games = ctl.games();
+    return SOLO.includes(m.mode) ? games.filter(g => g.solo) : games;
   }
 
   // secret notes key a toward the code, where it counts, and says whether
@@ -137,14 +161,9 @@ export function createMenu(ctl) {
       key(a) {
         if (a === 'up' || a === 'down') m.focus.top = cycle(m.focus.top, a === 'up' ? -1 : 1, MODES.length);
         if (a === 'a' && !modes()[m.focus.top].off) {
-          m.mode = MODES[m.focus.top].key;
-          // Survival is played alone, so there's no opponent to choose.
-          if (m.mode === 'survival') {
-            ctl.toCPU();
-            ctl.start({ mode: 'survival' });
-          } else {
-            go('opponent');
-          }
+          const key = MODES[m.focus.top].key;
+          if (key === 'custom') go('cycle');
+          else begin(key, false);
         }
         if (a === 'b' && ctl.connection() === 'cpu') {
           reset('attract');
@@ -154,10 +173,24 @@ export function createMenu(ctl) {
       draw(ctx, t) {
         const cy = HUD + (H - HUD) / 2;
         text(ctx, TITLE, W / 2, cy - 170, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
-        text(ctx, 'Nine machines.  Win a game to claim its machine.  Three in a row takes the wall.',
+        text(ctx, 'Open all hours.  Play a friend or the staff on the wall, or take a cycle alone.',
           W / 2, cy - 112, { size: 17, color: MUTE });
         list(ctx, modes(), m.focus.top, cy - 50, t);
         hint(ctx, ctl.connection() === 'cpu' ? '↑ ↓ move · Z choose · X back' : '↑ ↓ move · Z choose');
+      },
+    },
+
+    cycle: {
+      key(a) {
+        const items = cycles();
+        if (a === 'up' || a === 'down') m.focus.cycle = cycle(m.focus.cycle, a === 'up' ? -1 : 1, items.length);
+        if (a === 'a' && !items[m.focus.cycle].off) begin(items[m.focus.cycle].key, true);
+        if (a === 'b') back();
+      },
+      draw(ctx, t) {
+        heading(ctx, 'CHOOSE THE CYCLE', 'CUSTOM');
+        list(ctx, cycles(), m.focus.cycle, 200, t);
+        hint(ctx, '↑ ↓ move · Z choose · X back');
       },
     },
 
@@ -233,7 +266,7 @@ export function createMenu(ctl) {
 
     games: {
       key(a, down, t) {
-        const items = gameItems(ctl.games());
+        const items = gameItems(offered());
         const f = Math.min(m.focus.games, items.length - 1);
         const it = items[f];
         if (!down) {
@@ -252,16 +285,18 @@ export function createMenu(ctl) {
         if (a !== 'a') return;
         const chosen = picked();
         if (it.kind === 'game') m.holding = { at: t, key: it.key, alone: false };
-        if (it.kind === 'all') for (const g of ctl.games()) chosen.add(g.key);
+        if (it.kind === 'all') for (const g of offered()) chosen.add(g.key);
         if (it.kind === 'none') chosen.clear();
-        if (it.kind === 'start' && chosen.size > 0) {
-          ctl.start({ skill: m.skill, games: ctl.games().map(g => g.key).filter(k => chosen.has(k)) });
+        const games = offered().map(g => g.key).filter(k => chosen.has(k));
+        if (it.kind === 'start' && games.length > 0) {
+          ctl.start(SOLO.includes(m.mode) ? { mode: m.mode, games } : { skill: m.skill, games });
         }
       },
       draw(ctx, t) {
-        const games = ctl.games();
+        const games = offered();
         const items = gameItems(games);
         const chosen = picked();
+        const count = games.filter(g => chosen.has(g.key)).length;
         const f = Math.min(m.focus.games, items.length - 1);
         if (m.holding && !m.holding.alone && t - m.holding.at >= HOLD) {
           m.holding.alone = true;
@@ -269,14 +304,15 @@ export function createMenu(ctl) {
           chosen.add(m.holding.key);
         }
         heading(ctx, 'CHOOSE THE GAMES', null, 84);
-        text(ctx, `${chosen.size} OF ${games.length}`, W - 30, 84, { align: 'right', size: 14, color: MUTE, spacing: 2 });
+        text(ctx, modeLabel(), 30, 84, { align: 'left', size: 14, color: MUTE, spacing: 2 });
+        text(ctx, `${count} OF ${games.length}`, W - 30, 84, { align: 'right', size: 14, color: MUTE, spacing: 2 });
         items.forEach((it, i) => {
           const focused = i === f;
           if (it.kind === 'game') {
             const hold = focused && m.holding?.key === it.key ? m.holding : null;
             gameCell(ctx, it, chosen.has(it.key), focused, i, t, ctl.renderers[it.key], hold);
           } else {
-            const off = it.kind === 'start' && chosen.size === 0;
+            const off = it.kind === 'start' && count === 0;
             button(ctx, it, focused, off, t);
           }
         });
@@ -335,11 +371,17 @@ export function createMenu(ctl) {
     }
   };
 
-  // modes is the top menu's items, survival off if no game has a solo
-  // round.
+  // modes is the top menu's items, and cycles custom's, with the solo
+  // cycles off if no game has a solo round.
   function modes() {
+    return withSolo(MODES);
+  }
+  function cycles() {
+    return withSolo(CYCLES);
+  }
+  function withSolo(items) {
     const solo = ctl.games().some(g => g.solo);
-    return MODES.map(x => x.key === 'survival' && !solo ? { ...x, off: true } : x);
+    return items.map(x => SOLO.includes(x.key) && !solo ? { ...x, off: true } : x);
   }
 
   function toggle(key) {

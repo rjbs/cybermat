@@ -1,7 +1,9 @@
-// survival.js draws what's particular to a survival run: the margins
-// either side of a game shown alone, with the games cleared on the left
-// and the player's three machines on the right, each with a heart
-// tumbling behind its glass while it works; and the run's result cards.
+// cycle.js draws what's particular to a solo cycle, spin or delicate: the
+// margins either side of a game shown alone, with the games cleared on the
+// left, and on the right, in a spin cycle, the player's three machines,
+// each with a heart tumbling behind its glass while it works, or in a
+// delicate cycle the rounds played; the same, small, in the strip above
+// a game that takes the whole board; the cycle's cards; and its pause.
 import { W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG, box, circle, heart, stroke, text } from './style.js';
 
 // MARGIN is how wide each side margin is: a quarter of the board, as a
@@ -14,6 +16,7 @@ const TURN = 7000; // ms per turn of a heart
 // drawMargins draws both margins, over whatever the game drew there.
 // broke is when the last machine broke, for its flicker.
 export function drawMargins(ctx, sv, t, broke) {
+  const delicate = sv.mode === 'delicate';
   ctx.fillStyle = BG;
   ctx.fillRect(0, HUD, MARGIN, AREA.h);
   ctx.fillRect(W - MARGIN, HUD, MARGIN, AREA.h);
@@ -23,6 +26,11 @@ export function drawMargins(ctx, sv, t, broke) {
   const cx = MARGIN / 2, cy = HUD + AREA.h / 2;
   text(ctx, 'CLEARED', cx, cy - 50, { size: 15, color: MUTE, spacing: 4 });
   text(ctx, `${sv.cleared}`, cx, cy + 4, { size: 64, weight: 700, color: PLAYER[0], blur: 12 });
+  if (delicate) {
+    text(ctx, 'PLAYED', W - cx, cy - 50, { size: 15, color: MUTE, spacing: 4 });
+    text(ctx, `${sv.played}`, W - cx, cy + 4, { size: 64, weight: 700, color: INK, blur: 6 });
+    return;
+  }
 
   const breaking = t - broke < BREAK;
   for (let i = 0; i < 3; i++) {
@@ -62,7 +70,13 @@ function machine(ctx, cx, cy, works, t, i) {
 // resultLines are the lines of the card after a round of a run, for the
 // game's card helper: whether it was cleared, and how the run stands.
 export function resultLines(st) {
-  const sv = st.survival;
+  const sv = st.cycle;
+  if (sv.mode === 'delicate') {
+    const tally = `${sv.cleared} cleared · ${sv.played} played`;
+    return st.winner === 0
+      ? [['CLEARED!', -12, { size: 34, weight: 700, color: PLAYER[0], blur: 8, spacing: 3 }], [tally, 32, { size: 16, color: MUTE }]]
+      : [['NOT THIS TIME', -12, { size: 34, weight: 700, color: INK, blur: 4, spacing: 3 }], [tally, 32, { size: 16, color: MUTE }]];
+  }
   const machines = sv.lives === 1 ? '1 machine left' : `${sv.lives} machines left`;
   if (st.winner === 0) {
     return [
@@ -76,9 +90,17 @@ export function resultLines(st) {
   ];
 }
 
-// overLines are the lines of the card once the run is over.
+// overLines are the lines of the card once a cycle is over: a spin cycle
+// out of machines, or a delicate one quit.
 export function overLines(st, host) {
-  const n = st.survival.cleared;
+  const sv = st.cycle, n = sv.cleared;
+  if (sv.mode === 'delicate') {
+    return [
+      ['ALL DONE', -50, { size: 34, weight: 700, color: PLAYER[0], blur: 8, spacing: 4 }],
+      [`${n} CLEARED · ${sv.played} PLAYED`, 0, { size: 26, weight: 700, color: INK, spacing: 3 }],
+      [host ? 'Z to play again · X for the menu' : 'Z to play again', 46, { size: 15, color: MUTE }],
+    ];
+  }
   return [
     ['OUT OF MACHINES', -50, { size: 34, weight: 700, color: ACCENT, blur: 8, spacing: 4 }],
     [n === 1 ? '1 GAME CLEARED' : `${n} GAMES CLEARED`, 0, { size: 26, weight: 700, color: INK, spacing: 3 }],
@@ -91,7 +113,11 @@ export function overLines(st, host) {
 // the player's three machines, small, at the right.
 export function drawStrip(ctx, sv, t, broke) {
   const breaking = t - broke < BREAK;
-  for (let i = 0; i < 3; i++) {
+  if (sv.mode === 'delicate') {
+    text(ctx, 'PLAYED', W - 30, 20, { align: 'right', size: 12, color: MUTE, spacing: 2 });
+    text(ctx, `${sv.played}`, W - 30, 40, { align: 'right', size: 20, weight: 700, color: INK });
+  }
+  for (let i = 0; i < 3 && sv.mode !== 'delicate'; i++) {
     let works = i >= 3 - sv.lives;
     if (i === 2 - sv.lives && breaking) works = Math.floor((t - broke) / 90) % 2 === 0;
     const x = W - 118 + i * 34, y = 10, w = 26, h = 34, color = works ? PLAYER[0] : DIM;

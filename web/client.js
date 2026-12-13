@@ -18,7 +18,7 @@ import * as sound from './sound.js';
 import * as net from './netstats.js';
 import { drawWall, lineAt, LINE_START, LINE_DRAW, LINE_DONE } from './wall.js';
 import { createMenu } from './menu.js';
-import { MARGIN, PAUSE_ITEMS, drawMargins, drawPause, drawStrip, resultLines, overLines } from './survival.js';
+import { MARGIN, PAUSE_ITEMS, drawMargins, drawPause, drawStrip, resultLines, overLines } from './cycle.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
   backdrop, scanlines, text, box, solid, stroke, explosion,
@@ -55,7 +55,7 @@ const view = {
   endedAt: null, // when the round in its result phase ended
   decidedAt: null, // when the series was decided, for the wall's last moments
   lastWon: -1, // the machine played last, which the series' end lights up
-  brokeAt: -Infinity, // when a survival run's last machine broke
+  brokeAt: -Infinity, // when a spin cycle's last machine broke
   pauseFocus: 0,      // the pause menu's focused item
   idleSince: 0, // when anything last happened, for starting a demo
   setup: null, // the round's setup, if its game sends one
@@ -115,10 +115,10 @@ const handlers = {
     if (m.phase === 'result' && view.state?.phase !== 'result') view.endedAt = performance.now();
     if (m.phase !== 'result') view.endedAt = null;
     if (m.chosen >= 0) view.lastWon = m.chosen;
-    if (m.survival && m.survival.lives < (view.state?.survival?.lives ?? m.survival.lives)) view.brokeAt = performance.now();
+    if (m.cycle && m.cycle.lives < (view.state?.cycle?.lives ?? m.cycle.lives)) view.brokeAt = performance.now();
     if (m.phase === 'over' && view.state?.phase !== 'over') {
       view.decidedAt = performance.now();
-      if (!m.demo && !m.survival) cheer(m);
+      if (!m.demo && !m.cycle) cheer(m);
     }
     if (m.tick === 0) view.setup = m.setup ?? null;
     if (m.phase === 'intro' && m.tick === 0) view.recent = [];
@@ -287,7 +287,7 @@ addEventListener('keydown', e => {
     pauseKey(KEYMAP[e.code]);
     return;
   }
-  // Start pauses a survival run.  Whatever's held is let go first, so
+  // Start pauses a solo cycle.  Whatever's held is let go first, so
   // it isn't still held when play resumes.
   if (KEYMAP[e.code] === 'start' && canPause()) {
     startAs = null;
@@ -336,14 +336,14 @@ function asStart() {
   return inMenus() || ['pick', 'over'].includes(view.state?.phase) ? 'a' : null;
 }
 
-// paused is whether a survival run is paused, and canPause whether it
-// can be: while it's being played, not once it's over.
+// paused is whether a solo cycle is paused, and canPause whether it can
+// be: while it's being played, not once it's over.
 function paused() {
-  return !!view.state?.survival?.paused;
+  return !!view.state?.cycle?.paused;
 }
 function canPause() {
   const st = view.state;
-  return !!st?.survival && !st.survival.paused && ['intro', 'play', 'result'].includes(st.phase);
+  return !!st?.cycle && !st.cycle.paused && ['intro', 'play', 'result'].includes(st.phase);
 }
 
 // pauseKey handles key k in the pause menu: up and down move, OK chooses,
@@ -354,16 +354,18 @@ function pauseKey(k) {
   if (k === 'down') view.pauseFocus = (view.pauseFocus + 1) % n;
   const choice = k === 'a' ? PAUSE_ITEMS[view.pauseFocus] : k === 'b' || k === 'start' ? 'RESUME' : null;
   if (choice === 'RESUME') send({ type: 'resume' });
+  // Quitting a delicate cycle ends it, with its tally; quitting a spin
+  // cycle abandons it.
   if (choice === 'QUIT') {
-    send({ type: 'lobby' });
-    menu.reset('top');
+    send({ type: 'quit' });
+    if (view.state.cycle.mode !== 'delicate') menu.reset('top');
   }
 }
 
 // halves is whether the game being played alone shows only player 0's
 // half, centred, leaving margins either side.
 function halves(st) {
-  return !!(st.survival && gameInfo(st.game)?.halves);
+  return !!(st.cycle && gameInfo(st.game)?.halves);
 }
 
 // inMenus is whether the menus have the keys: while we're connecting,
@@ -487,7 +489,7 @@ function drawHud(st) {
   stroke(ctx, [[0, HUD - 0.5], [W, HUD - 0.5]], DIM, { width: 1, blur: 0 });
 
   if (st.demo) return drawDemo();
-  if (st.survival) return drawSurvivalHud(st);
+  if (st.cycle) return drawCycleHud(st);
   text(ctx, seats().names[0], 24, 20, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 2 });
   text(ctx, seats().names[1], W - 24, 20, { align: 'right', color: PLAYER[1], size: 16, weight: 700, spacing: 2 });
   pips(24, 0, 1);
@@ -520,14 +522,14 @@ function clock(st) {
   ctx.fillRect(W / 2 - 160, 38, 320 * frac, 4);
 }
 
-// drawSurvivalHud is the strip above a survival run: the run's name, the
-// round and its game, and the clock.
-function drawSurvivalHud(st) {
-  text(ctx, 'SURVIVAL', 24, HUD / 2, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 3 });
+// drawCycleHud is the strip above a solo cycle: the cycle's name, the
+// round and its game, and the clock, if there is one.
+function drawCycleHud(st) {
+  text(ctx, st.cycle.mode === 'delicate' ? 'DELICATE CYCLE' : 'SPIN CYCLE', 24, HUD / 2, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 3 });
   const info = gameInfo(st.game);
   if (info) text(ctx, `ROUND ${st.round}  ·  ${info.name.toUpperCase()}`, W / 2, 20, { size: 15, color: INK, spacing: 3 });
-  if (st.phase === 'play' && !paused()) clock(st);
-  if (!halves(st)) drawStrip(ctx, st.survival, performance.now(), view.brokeAt);
+  if (st.phase === 'play' && st.limit && !paused()) clock(st);
+  if (!halves(st)) drawStrip(ctx, st.cycle, performance.now(), view.brokeAt);
 }
 
 // card is a band across the board, centred on y, with lines of text on
@@ -572,7 +574,7 @@ function nameWins(p) {
 }
 
 function drawResult(st) {
-  if (st.survival) return card(resultLines(st), { tall: 140 });
+  if (st.cycle) return card(resultLines(st), { tall: 140 });
   const w = st.winner;
   card([
     [w < 0 ? 'DRAW' : `${nameWins(w)} THE MACHINE`, -12,
@@ -645,7 +647,7 @@ function frame() {
     } else {
       drawGame(st, !live && !settling, after);
     }
-    if (halves(st)) drawMargins(ctx, st.survival, performance.now(), view.brokeAt);
+    if (halves(st)) drawMargins(ctx, st.cycle, performance.now(), view.brokeAt);
     if (paused()) {
       const [x, w] = halves(st) ? [MARGIN, W / 2] : [0, W];
       drawPause(ctx, x, w, view.pauseFocus, performance.now());
@@ -654,7 +656,7 @@ function frame() {
     if (st.phase === 'intro' && !paused()) drawIntro(st);
     if (st.phase === 'result' && !settling && !paused()) drawResult(st);
     if (st.phase === 'over') {
-      if (st.survival) card(overLines(st, view.hello?.host), { tall: 180 });
+      if (st.cycle) card(overLines(st, view.hello?.host), { tall: 180 });
       else drawOver(st);
     }
     if (view.notice && !live && !st.demo) text(ctx, view.notice, W / 2, H - 24, { size: 16, color: ACCENT });
