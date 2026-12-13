@@ -18,9 +18,10 @@ It opens in attract mode: a demo of CPU against CPU, silent, until a key is
 pressed (no coin needed).  That key goes to the menus, all on the board:
 Classic fills the wall with every game, and Custom lets you choose which.
 Either way, you choose an opponent: the CPU at one of three skills, or a
-friend.  In the menus, Space or Enter is OK and Shift is back.  Left alone
-in the menus for a minute, or at the end of a series for twenty seconds,
-it goes back to attract mode.
+friend.  The keys are an emulator's: the arrows, Z and X for the A and B
+buttons, and Enter for Start.  In the menus, Z (or Enter) is OK and X is
+back.  Left alone in the menus for a minute, or at the end of a series for
+twenty seconds, it goes back to attract mode.
 
 Games are named by their keys.  To list every game's key and name:
 

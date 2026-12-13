@@ -518,8 +518,8 @@ function drawOver(st) {
   text(ctx, 'THE WALL', 112, cy + 40, big);
   text(ctx, how[0], W - 112, cy - 30, { size: 20, weight: 700, color: INK, spacing: 3 });
   text(ctx, how[1], W - 112, cy, { size: 20, weight: 700, color: INK, spacing: 3 });
-  text(ctx, 'Space for a rematch', W - 112, cy + 44, { size: 14, color: MUTE });
-  if (view.hello?.host) text(ctx, 'Shift for the menu', W - 112, cy + 66, { size: 14, color: MUTE });
+  text(ctx, 'Z for a rematch', W - 112, cy + 44, { size: 14, color: MUTE });
+  if (view.hello?.host) text(ctx, 'X for the menu', W - 112, cy + 66, { size: 14, color: MUTE });
 }
 
 function frame() {

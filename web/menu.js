@@ -3,8 +3,8 @@
 // the browser, so moving around them never waits on the network; the
 // server hears only the outcome, as a start.
 //
-// Every screen takes the same keys: the arrows move, OK (Space or Enter)
-// chooses, and back (Shift) goes back a screen.  On the game select, a tap
+// Every screen takes the same keys: the arrows move, OK (Z, or Enter for
+// Start) chooses, and back (X) goes back a screen.  On the game select, a tap
 // of OK toggles a game, and holding it chooses that game alone.
 //
 // On the top menu, or in attract mode, the old code (up, up, down, down,
@@ -150,7 +150,7 @@ export function createMenu(ctl) {
         text(ctx, 'Nine machines.  Win a game to claim its machine.  Three in a row takes the wall.',
           W / 2, cy - 92, { size: 17, color: MUTE });
         list(ctx, MODES, m.focus.top, cy - 20, t);
-        hint(ctx, ctl.connection() === 'cpu' ? '↑ ↓ move · SPACE choose · SHIFT back' : '↑ ↓ move · SPACE choose');
+        hint(ctx, ctl.connection() === 'cpu' ? '↑ ↓ move · Z choose · X back' : '↑ ↓ move · Z choose');
       },
     },
 
@@ -174,7 +174,7 @@ export function createMenu(ctl) {
       draw(ctx, t) {
         heading(ctx, 'CHOOSE AN OPPONENT', modeLabel());
         list(ctx, OPPONENTS, m.focus.opponent, 200, t);
-        hint(ctx, '↑ ↓ move · SPACE choose · SHIFT back');
+        hint(ctx, '↑ ↓ move · Z choose · X back');
       },
     },
 
@@ -220,7 +220,7 @@ export function createMenu(ctl) {
           }
         }
         list(ctx, this.items(), m.focus.invite, 350, t);
-        hint(ctx, '↑ ↓ move · SPACE choose · SHIFT back');
+        hint(ctx, '↑ ↓ move · Z choose · X back');
       },
     },
 
@@ -276,7 +276,7 @@ export function createMenu(ctl) {
         if (items[f]?.kind === 'game') m.shown = items[f].key;
         const g = games.find(g => g.key === m.shown) ?? games[0];
         if (g) panel(ctx, g, chosen.has(g.key), ctl.preview(g.key));
-        hint(ctx, 'ARROWS move · SPACE toggle · HOLD SPACE for this game alone · SHIFT back');
+        hint(ctx, 'ARROWS move · Z toggle · HOLD Z for this game alone · X back');
       },
     },
 
@@ -289,7 +289,7 @@ export function createMenu(ctl) {
       draw(ctx, t) {
         heading(ctx, 'SYSTEM', 'STAFF ONLY');
         list(ctx, SYSTEM, m.focus.system, 200, t);
-        hint(ctx, '↑ ↓ move · SPACE choose · SHIFT back');
+        hint(ctx, '↑ ↓ move · Z choose · X back');
       },
     },
 
@@ -307,7 +307,7 @@ export function createMenu(ctl) {
       draw(ctx, t) {
         heading(ctx, 'SOUND BOARD', ctl.muted() ? 'SOUND IS OFF · M TURNS IT ON' : null);
         grid(ctx, ctl.sounds(), m.focus.sounds, 2, 168, t);
-        hint(ctx, 'ARROWS move · SPACE play · SHIFT back');
+        hint(ctx, 'ARROWS move · Z play · X back');
       },
     },
 
