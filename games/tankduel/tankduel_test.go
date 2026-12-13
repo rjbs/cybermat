@@ -129,7 +129,7 @@ func afterHit(t *testing.T, name string, ticks int, spinning bool, shove float64
 
 func TestSpinOut(t *testing.T) {
 	afterHit(t, "spinning, no control", SpinTicks/2, true, 20)
-	afterHit(t, "back in control", SpinTicks+10, false, 20)
+	afterHit(t, "back in control", SpinTicks+SpinEvery*SpinExtra+10, false, 20)
 }
 
 // afterScore sets the score and clock and steps once.  The result should
@@ -155,4 +155,65 @@ func TestResult(t *testing.T) {
 func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.25)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.25)
+}
+
+// afterTrade faces two tanks off along a clear row and has player 1 fire,
+// then player 0 lag ticks later (or earlier, if lag is negative).  The
+// score once both shells are done should be want.
+func afterTrade(t *testing.T, name string, lag int, want [2]int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := New(1)
+		g.Tanks = [2]Tank{{X: 100, Y: 60}, {X: 600, Y: 60, Heading: 8}}
+		for i := range 200 {
+			var in [2]game.Input
+			if i == 20+lag {
+				in[0] = fire[0]
+			}
+			if i == 20 {
+				in[1] = fire[0]
+			}
+			g.Step(in)
+		}
+		if g.Score != want {
+			t.Errorf("score %v, want %v", g.Score, want)
+		}
+	})
+}
+
+func TestTrades(t *testing.T) {
+	afterTrade(t, "same tick, both hit", 0, [2]int{1, 1})
+	afterTrade(t, "player 1 first", 10, [2]int{0, 1})
+	afterTrade(t, "player 0 first", -10, [2]int{1, 0})
+}
+
+// spinsOver hits player 1 point blank in rounds with each of n seeds and
+// gathers how long each spin-out lasts.  They should all lie between lo
+// and hi, and not all be the same.
+func spinsOver(t *testing.T, n, lo, hi int) {
+	t.Helper()
+	seen := map[int]bool{}
+	for seed := range uint64(n) {
+		g := New(seed)
+		g.Tanks = [2]Tank{{X: 300, Y: 60}, {X: 360, Y: 60, Heading: 8}}
+		g.Step(fire)
+		for range 30 {
+			if g.Tanks[1].Spin > 0 {
+				break
+			}
+			g.Step([2]game.Input{})
+		}
+		spin := g.Tanks[1].Spin
+		if spin < lo || spin > hi {
+			t.Errorf("seed %d: spin %d, want %d to %d", seed, spin, lo, hi)
+		}
+		seen[spin] = true
+	}
+	if len(seen) < 2 {
+		t.Errorf("every spin-out lasted the same")
+	}
+}
+
+func TestSpinLengths(t *testing.T) {
+	spinsOver(t, 40, SpinTicks, SpinTicks+SpinEvery*SpinExtra)
 }

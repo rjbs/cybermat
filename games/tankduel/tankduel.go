@@ -33,8 +33,12 @@ const (
 	substeps    = 2 // a shell moves in half-tick steps, so it can't skip a wall
 	muzzleSteps = 5 // substeps a new shell takes at once, to clear the barrel
 
-	SpinTicks  = 60
-	SpinEvery  = 3 // ticks per heading step while spinning out
+	SpinTicks = 60
+	SpinEvery = 3 // ticks per heading step while spinning out
+	// SpinExtra is the most extra heading steps a spin-out may take, so
+	// the tanks in a trade of hits come out of it at different moments,
+	// facing different ways.
+	SpinExtra  = 7
 	Nudge      = 4.0
 	NudgeDecay = 0.9
 
@@ -158,6 +162,10 @@ type Game struct {
 	Score  [2]int
 	result game.Result
 	events []game.Event // what happened in the last Step
+	rng    *rand.Rand
+	// struck marks the tanks hit this tick, whose own shells are lost once
+	// every shell has flown.
+	struck [2]bool
 }
 
 // Start is where player p's tank begins: at its own end, facing the other.
@@ -171,7 +179,7 @@ func Start(p int) Tank {
 // New starts a round.  Nothing in Tank Duel is left to chance, so the seed
 // goes unused.
 func New(seed uint64) *Game {
-	return &Game{Tanks: [2]Tank{Start(0), Start(1)}}
+	return &Game{Tanks: [2]Tank{Start(0), Start(1)}, rng: rand.New(rand.NewPCG(seed, 1))}
 }
 
 func (g *Game) Step(in [2]game.Input) {
@@ -207,6 +215,15 @@ func (g *Game) Step(in [2]game.Input) {
 			g.fly(p, muzzleSteps)
 		}
 	}
+
+	// A tank that's hit loses its own shell, so a trade of shots goes to
+	// whoever fired first.  Hits in the same tick both count.
+	for p, hit := range g.struck {
+		if hit {
+			g.Shells[p] = nil
+		}
+	}
+	g.struck = [2]bool{}
 
 	lead := lead(g.Score)
 	switch {
@@ -328,12 +345,14 @@ func (g *Game) fly(p, n int) {
 }
 
 // hit scores a point for player p, whose shell s has struck the other
-// tank, which spins out and is shoved along the shell's path.
+// tank, which spins out for a while, is shoved along the shell's path, and
+// loses its own shell in flight at the end of the tick.
 func (g *Game) hit(p int, s *Shell) {
 	g.Score[p]++
 	g.Shells[p] = nil
+	g.struck[1-p] = true
 	t := &g.Tanks[1-p]
-	t.Spin = SpinTicks
+	t.Spin = SpinTicks + SpinEvery*g.rng.IntN(SpinExtra+1)
 	t.pushX, t.pushY = s.VX/ShellSpeed*Nudge, s.VY/ShellSpeed*Nudge
 	g.event(game.Hit, 1-p, t.X, t.Y)
 }
