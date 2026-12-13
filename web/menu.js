@@ -7,10 +7,9 @@
 // Every screen takes the same keys: the arrows move, OK (Z, or Enter for
 // Start) chooses, and back (X) goes back a screen.  A choice made sounds a
 // tick, and one that can't be made, like an empty game select's START, a
-// buzz.  On the game select, a tap
-// of OK toggles a game, and holding it chooses that game alone.  On a
-// game's page in the gallery, the arrows go to the next game's page, as
-// they would move about the gallery's grid.
+// buzz.  On the game select, a tap of OK toggles a game, and holding it
+// chooses that game alone.  On a game's page in the gallery, left and right
+// go to the game before or after it, in order of name.
 //
 // On the top menu, or in attract mode, the old code (up, up, down, down,
 // left, right, left, right, B, A) opens the system menu, for the staff.
@@ -394,8 +393,9 @@ export function createMenu(ctl) {
       key(a) {
         const items = galleryItems();
         if (a === 'b') return back();
-        if (items.length && ['up', 'down', 'left', 'right'].includes(a)) {
-          move(items, a);
+        if (items.length && (a === 'left' || a === 'right')) {
+          const f = Math.min(m.focus.gallery, items.length - 1);
+          m.focus.gallery = cycle(f, a === 'left' ? -1 : 1, items.length);
           m.since = null;
         }
       },
@@ -405,7 +405,7 @@ export function createMenu(ctl) {
         if (!it) return back();
         m.since ??= t;
         page(ctx, it, ctl.renderers[it.key], ctl.frames(it.key), ctl.preview(it.key), t - m.since);
-        hint(ctx, 'ARROWS the next game · X back to the games');
+        hint(ctx, '← → the game before or after · X back to the games');
       },
     },
 

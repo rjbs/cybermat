@@ -24,8 +24,8 @@ game lost breaks one, and when none is left it's over.  The Delicate Cycle
 has no clock and no machines, and goes on until you quit.  Custom chooses
 Classic or a cycle, and which games are in it.  The Games is a gallery of
 every machine, each with a page on how to play it, its keys, frames of a
-round, and the game it's after; the arrows go from page to page as they'd
-move about the gallery.  Enter pauses a cycle: the
+round, and the game it's after; left and right go to the game before or
+after, in order of name.  Enter pauses a cycle: the
 game is hidden while it's paused, so a pause can't be used to study the
 board, and the pause menu can quit.  The keys are an emulator's: the
 arrows, Z and X for the A and B buttons, and Enter for Start.  In the menus, Z (or Enter) is OK and X is
