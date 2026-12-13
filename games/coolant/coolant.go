@@ -1,6 +1,5 @@
-// Package coolant is Coolant, a pipe-laying race after Pipe Dream
-// (The Assembly Line, 1989), published
-// in North America by Lucasfilm Games.
+// Package coolant is Coolant, a pipe-laying race after Pipe Dream (The
+// Assembly Line, 1989), published in North America by Lucasfilm Games.
 //
 // Each player has a grid with a coolant source in it, laid out alike, and
 // both are dealt the same pipe pieces in the same order.  After a
