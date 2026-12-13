@@ -20,6 +20,7 @@ import (
 	"cybermat/games/patchbay"
 	"cybermat/games/pestcontrol"
 	"cybermat/games/recall"
+	"cybermat/games/ricochet"
 	"cybermat/games/showdown"
 	"cybermat/games/skyline"
 	"cybermat/games/stackdown"
@@ -53,6 +54,7 @@ var All = []game.Info{
 	patchbay.Info,
 	gridlock.Info,
 	bastion.Info,
+	ricochet.Info,
 }
 
 func ByKey(key string) (game.Info, bool) {
