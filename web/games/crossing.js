@@ -27,9 +27,20 @@ export function draw(ctx, v, f) {
   for (let r = 2; r < median; r++) {
     stroke(ctx, [[0, top(r - 1)], [w, top(r - 1)]], DIM, { width: 1, blur: 0, dash: [18, 16] });
   }
+  // The start strip and the median are safe ground, and look alike: kerbed
+  // both sides and faintly hatched, like nothing on the road or the river.
   for (const r of [0, median]) {
-    stroke(ctx, [[0, top(r)], [w, top(r)]], DIM, { width: 1, blur: 0 });
-    stroke(ctx, [[0, top(r) + rowH], [w, top(r) + rowH]], DIM, { width: 1, blur: 0 });
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top(r), w, rowH);
+    ctx.clip();
+    ctx.globalAlpha = 0.7;
+    for (let x = -rowH; x < w; x += 14) {
+      stroke(ctx, [[x, top(r) + rowH], [x + rowH, top(r)]], DIM, { width: 1, blur: 0 });
+    }
+    ctx.restore();
+    stroke(ctx, [[0, top(r)], [w, top(r)]], MUTE, { width: 1, blur: 0 });
+    stroke(ctx, [[0, top(r) + rowH], [w, top(r) + rowH]], MUTE, { width: 1, blur: 0 });
   }
   for (let r = median + 1; r < goal; r++) {
     // A few ripples, drifting with the current.
