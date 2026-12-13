@@ -1,12 +1,13 @@
 // Momentum: draws the game's view, two boards side by side, player 0
 // left.  The boards' sizes and places, their layout and where the gems
 // began come from the round's setup; the view has each ball and the gems
-// each player has left.
+// each player has left.  A solo round has player 0's board alone, with
+// the balls they have left as hearts under it.
 //
 // Walls are dim blocks, stops small rings, mines amber spiked balls, gems
 // pale diamonds, and the ball its player's color.
 
-import { PLAYER, INK, DIM, MUTE, ACCENT, BG, GRID, box, solid, stroke, circle, text } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, ACCENT, BG, GRID, box, solid, stroke, circle, heart, text } from '../style.js';
 
 // PICKUP_MS is how long the ring marking a gem pickup takes to spread and
 // fade.
@@ -128,7 +129,22 @@ function board(ctx, w, p, f) {
   }
 }
 
+// lives draws a solo player's balls under their board: a heart for each,
+// spent ones hollow.
+function lives(ctx, w, f) {
+  const { cols, rows, cell: s, top, lives: all } = f.setup;
+  const cx = f.setup.boardX[0] + cols * s / 2, y = top + rows * s + 62;
+  for (let i = 0; i < all; i++) {
+    heart(ctx, cx + (i - (all - 1) / 2) * 34, y, 12, PLAYER[0], { lost: i >= w.lives });
+  }
+}
+
 export function draw(ctx, v, f) {
+  if (v.solo) {
+    board(ctx, v.players[0], 0, f);
+    lives(ctx, v.players[0], f);
+    return;
+  }
   v.players.forEach((w, p) => board(ctx, w, p, f));
 }
 

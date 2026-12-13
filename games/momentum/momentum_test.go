@@ -339,3 +339,40 @@ func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.05)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.05)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.7, 0)
+}
+
+// alone plays a solo round on a board laid out from rows, player 0
+// starting with lives balls and pressing arrows at tick 1, for ticks, and
+// checks the balls they have left and the result.
+func alone(t *testing.T, name string, rows []string, lives int, arrows game.Buttons, ticks, wantLives int, want game.Result) {
+	t.Helper()
+	g := lay(rows)
+	g.goSolo()
+	g.P[0].Lives = lives
+	run(g, ticks, map[int]game.Buttons{1: arrows})
+	if pl := &g.P[0]; pl.Lives != wantLives || g.Result() != want {
+		t.Errorf("%s: %d lives, result %+v; want %d, %+v", name, pl.Lives, g.Result(), wantLives, want)
+	}
+}
+
+func TestSoloRules(t *testing.T) {
+	mined := []string{"", "", "", ".$*.@"}
+	alone(t, "a mine costs a ball", mined, Lives, game.Left, 200, Lives-1, game.Ongoing)
+	alone(t, "the last ball lost is beaten", mined, 1, game.Left, 200, 0, game.Beaten)
+	alone(t, "every gem wins", []string{"", "", "", "o$.$@"}, Lives, game.Left, 200, Lives, game.Win(0))
+	alone(t, "playing on to the limit", mined, Lives, 0, SoloLimit-1, Lives, game.Ongoing)
+	alone(t, "the limit is beaten", mined, Lives, 0, SoloLimit, Lives, game.Beaten)
+
+	// The empty seat's ball never moves, nor collects anything.
+	g := lay([]string{"", "", "", "o$.$@"})
+	g.goSolo()
+	for range 200 {
+		g.Step([2]game.Input{{}, {Held: game.Left, Pressed: game.Left}})
+	}
+	if pl := &g.P[1]; pl.Got != 0 || (spot{pl.X, pl.Y}) != g.Start || g.Result() != game.Ongoing {
+		t.Errorf("empty seat: at %v with %d gems, result %+v; want unmoved, none, ongoing", spot{pl.X, pl.Y}, pl.Got, g.Result())
+	}
+}

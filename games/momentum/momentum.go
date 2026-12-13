@@ -9,6 +9,9 @@
 // and, after a moment, put back where its last move began, with the gems
 // it had kept.  First to collect every gem wins; at the limit, whoever has
 // more wins, or failing that whoever got to that many first.
+//
+// Alone, a player has every gem to collect before a shorter limit, and
+// Lives balls to do it with: the last of them lost to a mine loses the round.
 package momentum
 
 import (
@@ -46,6 +49,12 @@ const (
 	RespawnTicks = 75 // after hitting a mine
 
 	Limit = 45 * game.TickHz
+
+	// A solo player has Lives balls, and SoloLimit ticks to collect
+	// every gem with them: there's no one to race, so the clock is the
+	// rival.
+	Lives     = 3
+	SoloLimit = 24 * game.TickHz
 )
 
 // The boards are drawn Cell pixels to a cell, BoardTop pixels down the
@@ -64,7 +73,15 @@ var Info = game.Info{
 	Goal:     "Collect!",
 	Controls: "arrows roll the ball; two arrows together roll it diagonally",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		if opt.Solo {
+			g.goSolo()
+		}
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2)), wait: -1}
 	},
@@ -272,6 +289,9 @@ type Player struct {
 	Left uint16 // the gems not yet collected
 	Got  int
 	At   int // the tick Got last went up
+	// Lives is how many balls a solo player has left, this one included;
+	// in a duel there's no end to them, and it's 0.
+	Lives int
 
 	// A move is decided by chord, the arrows pressed in the chordT ticks
 	// since the first of them, and waits in Queued, if the ball is busy,
@@ -295,6 +315,7 @@ type Game struct {
 	P      [2]Player
 	result game.Result
 	events []game.Event // what happened in the last Step
+	solo   bool         // whether only player 0 rolls, against the clock
 }
 
 func New(seed uint64) *Game {
@@ -309,6 +330,12 @@ func newGame(b *Board) *Game {
 	return g
 }
 
+// goSolo readies a solo round: player 0 alone, with Lives balls.
+func (g *Game) goSolo() {
+	g.solo = true
+	g.P[0].Lives = Lives
+}
+
 func (g *Game) Step(in [2]game.Input) {
 	g.events = g.events[:0]
 	if g.result.Done {
@@ -316,6 +343,9 @@ func (g *Game) Step(in [2]game.Input) {
 	}
 	g.Tick++
 	for p := range g.P {
+		if g.solo && p == 1 {
+			continue
+		}
 		pl := &g.P[p]
 		if pl.Dead > 0 {
 			if pl.Dead--; pl.Dead == 0 {
@@ -420,6 +450,9 @@ func (g *Game) roll(p int) {
 	switch {
 	case sl.Fatal:
 		pl.Dead, pl.Queued, pl.chord = RespawnTicks, -1, 0
+		if g.solo {
+			pl.Lives--
+		}
 		g.event(game.Destroyed, p, float64(c.X)+0.5, float64(c.Y)+0.5)
 	case !sl.Stopped:
 		g.event(game.Bounce, p, float64(c.X)+0.5+float64(steps[d][0])/2, float64(c.Y)+0.5+float64(steps[d][1])/2)
@@ -431,6 +464,9 @@ func (g *Game) roll(p int) {
 func (g *Game) decide() game.Result {
 	a, b := g.P[0], g.P[1]
 	all := len(g.Gems)
+	if g.solo {
+		return g.decideSolo()
+	}
 	switch {
 	case a.Got < all && b.Got < all && g.Tick < Limit:
 		return game.Ongoing
@@ -440,6 +476,19 @@ func (g *Game) decide() game.Result {
 		return game.Win(boolInt(b.At < a.At))
 	}
 	return game.Tie
+}
+
+// decideSolo ends a solo round: every gem wins it, and the last ball lost,
+// or the solo limit, loses it.
+func (g *Game) decideSolo() game.Result {
+	pl := g.P[0]
+	switch {
+	case pl.Got == len(g.Gems):
+		return game.Win(0)
+	case pl.Lives == 0 || g.Tick >= SoloLimit:
+		return game.Beaten
+	}
+	return game.Ongoing
 }
 
 func boolInt(b bool) int {
@@ -488,6 +537,7 @@ type setup struct {
 	Gems         []spot     `json:"gems"`
 	Dirs         [8][2]int  `json:"dirs"`
 	RespawnTicks int        `json:"respawnTicks"`
+	Lives        int        `json:"lives,omitempty"` // a solo player's balls, in a solo round
 }
 
 func (g *Game) Setup() any {
@@ -495,6 +545,9 @@ func (g *Game) Setup() any {
 		Cols: Cols, Rows: Rows, Cell: Cell, Top: BoardTop,
 		BoardX: [2]float64{boardX(0), boardX(1)},
 		Start:  g.Start, Gems: g.Gems, Dirs: steps, RespawnTicks: RespawnTicks,
+	}
+	if g.solo {
+		s.Lives = Lives
 	}
 	for _, row := range g.Layout {
 		var sb strings.Builder
@@ -515,16 +568,24 @@ type playerView struct {
 	Home spot    `json:"home"` // where it will be put back if destroyed
 	Dead int     `json:"dead"` // ticks till it's put back, 0 if it's whole
 	// Left is the gems not yet collected, bit i for setup.gems[i].
-	Left uint16 `json:"left"`
-	Got  int    `json:"got"`
+	Left  uint16 `json:"left"`
+	Got   int    `json:"got"`
+	Lives int    `json:"lives,omitempty"` // balls left, in a solo round
 }
 
 type view struct {
 	Players [2]playerView `json:"players"`
+	Solo    bool          `json:"solo,omitempty"` // only player 0 is playing
+	// Clock is the ticks gone and the ticks there are, in a solo round,
+	// whose limit isn't the round's.
+	Clock []int `json:"clock,omitempty"`
 }
 
 func (g *Game) View() any {
-	var v view
+	v := view{Solo: g.solo}
+	if g.solo {
+		v.Clock = []int{g.Tick, SoloLimit}
+	}
 	for p := range g.P {
 		pl := &g.P[p]
 		x, y := float64(pl.X), float64(pl.Y)
@@ -535,7 +596,7 @@ func (g *Game) View() any {
 		}
 		v.Players[p] = playerView{
 			X: round2(x), Y: round2(y), Move: pl.Move, Home: pl.Home, Dead: pl.Dead,
-			Left: pl.Left, Got: pl.Got,
+			Left: pl.Left, Got: pl.Got, Lives: pl.Lives,
 		}
 	}
 	return v
