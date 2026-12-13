@@ -193,7 +193,19 @@ const menu = createMenu({
   start: startSeries,
   attract: () => send({ type: 'attract' }),
   copy: copyText,
+  preview,
 });
+
+// preview is the game select's picture of a game, from shots/, loaded the
+// first time it's asked for; until it has loaded, there's none.
+const previews = {};
+function preview(key) {
+  if (!previews[key]) {
+    previews[key] = new Image();
+    previews[key].src = `shots/${key}.webp`;
+  }
+  return previews[key].complete && previews[key].naturalWidth ? previews[key] : null;
+}
 
 // startSeries asks for a series, with { skill, games }, now if we're
 // connected and otherwise once we are.

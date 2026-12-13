@@ -21,7 +21,8 @@
 //   start(opts)   start a series with { skill, games }
 //   attract()     ask for an attract-mode demo
 //   copy(text)    put text on the clipboard
-import { W, H, HUD, PLAYER, INK, MUTE, DIM, ACCENT, BG, box, circle, stroke, text } from './style.js';
+//   preview(key)  a game's preview image, once it has loaded
+import { W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG, FONT, box, circle, stroke, text } from './style.js';
 
 // HOLD is how long, in ms, OK must be held on a game to choose it alone.
 export const HOLD = 750;
@@ -54,6 +55,7 @@ export function createMenu(ctl) {
     // game, and whether it has already chosen that game alone.
     holding: null,
     copied: -Infinity, // when the link was last copied
+    shown: null, // the game the game select last had focused, for its preview
     greeted: false, // whether the invite screen has seen our friend arrive
   };
 
@@ -226,8 +228,8 @@ export function createMenu(ctl) {
           chosen.clear();
           chosen.add(m.holding.key);
         }
-        heading(ctx, 'CHOOSE THE GAMES', null, 78);
-        text(ctx, `${chosen.size} OF ${games.length}`, W - 40, 124, { align: 'right', size: 14, color: MUTE, spacing: 2 });
+        heading(ctx, 'CHOOSE THE GAMES', null, 84);
+        text(ctx, `${chosen.size} OF ${games.length}`, W - 30, 84, { align: 'right', size: 14, color: MUTE, spacing: 2 });
         items.forEach((it, i) => {
           const focused = i === f;
           if (it.kind === 'game') {
@@ -238,11 +240,9 @@ export function createMenu(ctl) {
             button(ctx, it, focused, off, t);
           }
         });
-        const it = items[f];
-        if (it?.kind === 'game') {
-          const g = games.find(g => g.key === it.key);
-          text(ctx, `${g.name.toUpperCase()}  ·  ${g.goal}`, W / 2, 548, { size: 15, color: INK, spacing: 2 });
-        }
+        if (items[f]?.kind === 'game') m.shown = items[f].key;
+        const g = games.find(g => g.key === m.shown) ?? games[0];
+        if (g) panel(ctx, g, chosen.has(g.key), ctl.preview(g.key));
         hint(ctx, 'ARROWS move · SPACE toggle · HOLD SPACE for this game alone · SHIFT back');
       },
     },
@@ -279,23 +279,23 @@ export function createMenu(ctl) {
     return ctl.connection() === 'guest' ? screens.guest : screens[m.screen];
   }
 
-  // gameItems lays out the game select: a row with select all and clear
-  // all, the games' icons in rows beneath, and start at the bottom.  Each
+  // gameItems lays out the game select.  The left half has a row with
+  // select all and clear all, and the games' icons in rows beneath; the
+  // right half has the focused game's panel and, beneath it, start.  Each
   // item has its centre and row, for drawing and for moving between rows.
   function gameItems(games) {
-    const cols = Math.max(6, Math.ceil(games.length / 4));
-    const cw = Math.min(120, 880 / cols);
+    const cols = Math.max(5, Math.ceil(games.length / 5));
+    const cw = Math.min(96, 460 / cols);
     const items = [
-      { kind: 'all', label: 'SELECT ALL', x: W / 2 - 100, y: 124, row: 0 },
-      { kind: 'none', label: 'CLEAR ALL', x: W / 2 + 100, y: 124, row: 0 },
+      { kind: 'all', label: 'SELECT ALL', x: GRID_X - 90, y: 128, row: 0 },
+      { kind: 'none', label: 'CLEAR ALL', x: GRID_X + 90, y: 128, row: 0 },
     ];
     const rows = Math.ceil(games.length / cols);
     games.forEach((g, i) => {
       const r = Math.floor(i / cols), c = i % cols;
-      const inRow = Math.min(cols, games.length - r * cols);
-      items.push({ kind: 'game', key: g.key, name: g.name, x: W / 2 + (c - (inRow - 1) / 2) * cw, y: 186 + r * 94, row: r + 1 });
+      items.push({ kind: 'game', key: g.key, name: g.name, x: GRID_X + (c - (cols - 1) / 2) * cw, y: 188 + r * 86, row: r + 1 });
     });
-    items.push({ kind: 'start', label: 'START', x: W / 2, y: 592, row: rows + 1 });
+    items.push({ kind: 'start', label: 'START', x: PANEL.x + PANEL.w / 2, y: 578, row: rows + 1 });
     return items;
   }
 
@@ -324,6 +324,52 @@ export function createMenu(ctl) {
       if (note) text(ctx, note, W - 32, HUD / 2, { align: 'right', size: 15, color: ACCENT });
     },
   };
+}
+
+// GRID_X is the middle of the game select's grid, and PANEL where the
+// focused game's preview goes, in the board's proportions.
+const GRID_X = 250;
+const PANEL = { x: 510, y: 112, w: 420, h: Math.round(420 * AREA.h / AREA.w) };
+
+// panel shows a game on the game select: its preview, dimmed if it's left
+// off the wall, and beneath it its name, its goal and its controls.
+function panel(ctx, g, on, img) {
+  const { x, y, w, h } = PANEL, cx = x + w / 2;
+  ctx.fillStyle = BG;
+  ctx.fillRect(x, y, w, h);
+  if (img) {
+    ctx.save();
+    if (!on) ctx.globalAlpha = 0.3;
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  }
+  box(ctx, x, y, w, h, on ? MUTE : DIM, { width: 1.5, blur: 0 });
+  if (!on) text(ctx, 'LEFT OFF THE WALL', cx, y + h / 2, { size: 18, weight: 700, color: MUTE, spacing: 4 });
+  text(ctx, g.name.toUpperCase(), cx, y + h + 30, { size: 22, weight: 700, color: on ? INK : MUTE, spacing: 5 });
+  text(ctx, g.goal.toUpperCase(), cx, y + h + 64, { size: 24, weight: 700, color: ACCENT, blur: on ? 8 : 0, spacing: 3 });
+  wrap(ctx, g.controls, w, 13).forEach((line, i) => {
+    text(ctx, line, cx, y + h + 98 + i * 19, { size: 13, color: MUTE });
+  });
+}
+
+// wrap breaks str into lines no wider than w, set at size.
+function wrap(ctx, str, w, size) {
+  ctx.save();
+  ctx.font = `600 ${size}px ${FONT}`;
+  const lines = [];
+  let line = '';
+  for (const word of str.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > w) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  ctx.restore();
+  return lines;
 }
 
 // step is the item a move in direction a takes the focus to from it:
@@ -377,7 +423,7 @@ function button(ctx, it, focused, off, t) {
 // focused one is bracketed, and while OK is held on it (hold, if set,
 // says since when) a ring fills toward choosing it alone.
 function gameCell(ctx, it, on, focused, i, t, mod, hold) {
-  const r = 28;
+  const r = 26;
   const color = on ? INK : MUTE;
   circle(ctx, it.x, it.y, r + 5, on ? MUTE : DIM, { width: 1.5, blur: 0 });
   ctx.save();
@@ -392,9 +438,9 @@ function gameCell(ctx, it, on, focused, i, t, mod, hold) {
   if (mod?.icon) mod.icon(ctx, r - 6, t, color);
   else text(ctx, '?', 0, 0, { size: 24, weight: 700, color });
   ctx.restore();
-  text(ctx, it.name.toUpperCase(), it.x, it.y + r + 17, { size: 11, color: on ? INK : DIM, spacing: 1 });
+  text(ctx, it.name.toUpperCase(), it.x, it.y + r + 15, { size: 11, color: on ? INK : DIM, spacing: 1 });
   if (focused) {
-    brackets(ctx, it.x - 50, it.y - r - 8, 100, 2 * r + 34, PLAYER[0], t);
+    brackets(ctx, it.x - 45, it.y - r - 3, 90, 2 * r + 25, PLAYER[0], t);
     if (hold) {
       const k = Math.min(1, (t - hold.at) / HOLD);
       ctx.save();

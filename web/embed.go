@@ -3,5 +3,5 @@ package web
 
 import "embed"
 
-//go:embed index.html *.js games/*.js
+//go:embed index.html *.js games/*.js shots/*.webp
 var Files embed.FS
