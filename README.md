@@ -21,7 +21,8 @@ Either way, you choose an opponent: the CPU at one of three skills, or a
 friend.  Survival is played alone, with three machines of your own: games
 come up one after another, each lost breaks a machine, and the run is over
 when none is left.  Only games with a solo round (`Info.Solo`) turn up in
-it.  The keys are an emulator's: the arrows, Z and X for the A and B
+it.  Enter pauses a run: the game is hidden while it's paused, so a pause
+can't be used to study the board, and the pause menu can quit the run.  The keys are an emulator's: the arrows, Z and X for the A and B
 buttons, and Enter for Start.  In the menus, Z (or Enter) is OK and X is
 back.  Left alone in the menus for a minute, or at the end of a series for
 twenty seconds, it goes back to attract mode.

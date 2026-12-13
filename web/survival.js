@@ -85,3 +85,45 @@ export function overLines(st, host) {
     [host ? 'Z to try again · X for the menu' : 'Z to try again', 46, { size: 15, color: MUTE }],
   ];
 }
+
+// drawStrip draws a run's status in the strip above the board, for a game
+// that takes the whole board and leaves no margins: the games cleared and
+// the player's three machines, small, at the right.
+export function drawStrip(ctx, sv, t, broke) {
+  const breaking = t - broke < BREAK;
+  for (let i = 0; i < 3; i++) {
+    let works = i >= 3 - sv.lives;
+    if (i === 2 - sv.lives && breaking) works = Math.floor((t - broke) / 90) % 2 === 0;
+    const x = W - 118 + i * 34, y = 10, w = 26, h = 34, color = works ? PLAYER[0] : DIM;
+    box(ctx, x, y, w, h, color, { width: 1.5, blur: works ? 6 : 0 });
+    circle(ctx, x + w / 2, y + 20, 9, color, { width: 1.5, blur: 0 });
+    if (works) heart(ctx, x + w / 2, y + 20, 4.5, PLAYER[0], { blur: 6 });
+  }
+  text(ctx, 'CLEARED', W - 150, 20, { align: 'right', size: 12, color: MUTE, spacing: 2 });
+  text(ctx, `${sv.cleared}`, W - 150, 40, { align: 'right', size: 20, weight: 700, color: PLAYER[0] });
+}
+
+// PAUSE_ITEMS are the pause menu's choices, the first chosen at first.
+export const PAUSE_ITEMS = ['RESUME', 'QUIT'];
+
+// drawPause blanks the game where it's drawn, at x across and w wide,
+// like a screen that has lost its signal, and puts the pause menu over
+// it with the given item focused.
+export function drawPause(ctx, x, w, focus, t) {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(x, HUD, w, AREA.h);
+  // A few faint bands roll down the dead screen.
+  for (let i = 0; i < 4; i++) {
+    const y = HUD + ((t / 9 + i * AREA.h / 4) % AREA.h);
+    ctx.fillStyle = 'rgba(138, 131, 173, 0.05)';
+    ctx.fillRect(x, y, w, 10 + 6 * i);
+  }
+  const cx = x + w / 2, cy = HUD + AREA.h / 2;
+  text(ctx, 'PAUSED', cx, cy - 70, { size: 34, weight: 700, color: INK, blur: 8, spacing: 8 });
+  PAUSE_ITEMS.forEach((item, i) => {
+    const y = cy + i * 52, on = i === focus;
+    if (on) box(ctx, cx - 90, y - 20, 180, 40, PLAYER[0], { width: 2, blur: 10 });
+    text(ctx, item, cx, y, { size: 20, weight: 700, color: on ? PLAYER[0] : MUTE, spacing: 4 });
+  });
+  text(ctx, '↑↓ move · Z choose · X or Enter resume', cx, cy + 130, { size: 13, color: MUTE });
+}

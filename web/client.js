@@ -18,7 +18,7 @@ import * as sound from './sound.js';
 import * as net from './netstats.js';
 import { drawWall, lineAt, LINE_START, LINE_DRAW, LINE_DONE } from './wall.js';
 import { createMenu } from './menu.js';
-import { MARGIN, drawMargins, resultLines, overLines } from './survival.js';
+import { MARGIN, PAUSE_ITEMS, drawMargins, drawPause, drawStrip, resultLines, overLines } from './survival.js';
 import {
   W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG,
   backdrop, scanlines, text, box, solid, stroke, explosion,
@@ -56,6 +56,7 @@ const view = {
   decidedAt: null, // when the series was decided, for the wall's last moments
   lastWon: -1, // the machine played last, which the series' end lights up
   brokeAt: -Infinity, // when a survival run's last machine broke
+  pauseFocus: 0,      // the pause menu's focused item
   idleSince: 0, // when anything last happened, for starting a demo
   setup: null, // the round's setup, if its game sends one
   recent: [], // the game's recent events, each stamped with when it came
@@ -282,6 +283,19 @@ addEventListener('keydown', e => {
   e.preventDefault();
   sound.unlock();
   if (e.repeat) return;
+  if (paused()) {
+    pauseKey(KEYMAP[e.code]);
+    return;
+  }
+  // Start pauses a survival run.  Whatever's held is let go first, so
+  // it isn't still held when play resumes.
+  if (KEYMAP[e.code] === 'start' && canPause()) {
+    startAs = null;
+    setHeld(0);
+    view.pauseFocus = 0;
+    send({ type: 'pause' });
+    return;
+  }
   const k = KEYMAP[e.code] === 'start' ? (startAs = asStart()) : KEYMAP[e.code];
   if (!k) return;
   if (inMenus()) {
@@ -320,6 +334,36 @@ let startAs = null;
 // it does nothing.
 function asStart() {
   return inMenus() || ['pick', 'over'].includes(view.state?.phase) ? 'a' : null;
+}
+
+// paused is whether a survival run is paused, and canPause whether it
+// can be: while it's being played, not once it's over.
+function paused() {
+  return !!view.state?.survival?.paused;
+}
+function canPause() {
+  const st = view.state;
+  return !!st?.survival && !st.survival.paused && ['intro', 'play', 'result'].includes(st.phase);
+}
+
+// pauseKey handles key k in the pause menu: up and down move, OK chooses,
+// and back or Start resumes.
+function pauseKey(k) {
+  const n = PAUSE_ITEMS.length;
+  if (k === 'up') view.pauseFocus = (view.pauseFocus + n - 1) % n;
+  if (k === 'down') view.pauseFocus = (view.pauseFocus + 1) % n;
+  const choice = k === 'a' ? PAUSE_ITEMS[view.pauseFocus] : k === 'b' || k === 'start' ? 'RESUME' : null;
+  if (choice === 'RESUME') send({ type: 'resume' });
+  if (choice === 'QUIT') {
+    send({ type: 'lobby' });
+    menu.reset('top');
+  }
+}
+
+// halves is whether the game being played alone shows only player 0's
+// half, centred, leaving margins either side.
+function halves(st) {
+  return !!(st.survival && gameInfo(st.game)?.halves);
 }
 
 // inMenus is whether the menus have the keys: while we're connecting,
@@ -395,7 +439,7 @@ function drawGame(st, dim, after) {
   ctx.rect(0, 0, AREA.w, AREA.h);
   ctx.clip();
   // A game of halves, played alone, shows only player 0's half, centred.
-  if (st.survival && gameInfo(st.game)?.halves) {
+  if (halves(st)) {
     ctx.translate(MARGIN, 0);
     ctx.beginPath();
     ctx.rect(0, 0, AREA.w / 2, AREA.h);
@@ -482,7 +526,8 @@ function drawSurvivalHud(st) {
   text(ctx, 'SURVIVAL', 24, HUD / 2, { align: 'left', color: PLAYER[0], size: 16, weight: 700, spacing: 3 });
   const info = gameInfo(st.game);
   if (info) text(ctx, `ROUND ${st.round}  ·  ${info.name.toUpperCase()}`, W / 2, 20, { size: 15, color: INK, spacing: 3 });
-  if (st.phase === 'play') clock(st);
+  if (st.phase === 'play' && !paused()) clock(st);
+  if (!halves(st)) drawStrip(ctx, st.survival, performance.now(), view.brokeAt);
 }
 
 // card is a band across the board, centred on y, with lines of text on
@@ -600,10 +645,14 @@ function frame() {
     } else {
       drawGame(st, !live && !settling, after);
     }
-    if (st.survival) drawMargins(ctx, st.survival, performance.now(), view.brokeAt);
+    if (halves(st)) drawMargins(ctx, st.survival, performance.now(), view.brokeAt);
+    if (paused()) {
+      const [x, w] = halves(st) ? [MARGIN, W / 2] : [0, W];
+      drawPause(ctx, x, w, view.pauseFocus, performance.now());
+    }
     drawHud(st);
-    if (st.phase === 'intro') drawIntro(st);
-    if (st.phase === 'result' && !settling) drawResult(st);
+    if (st.phase === 'intro' && !paused()) drawIntro(st);
+    if (st.phase === 'result' && !settling && !paused()) drawResult(st);
     if (st.phase === 'over') {
       if (st.survival) card(overLines(st, view.hello?.host), { tall: 180 });
       else drawOver(st);
