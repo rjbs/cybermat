@@ -45,6 +45,19 @@ const (
 	Limit = 45 * game.TickHz
 )
 
+// A solo player must lay a pipe SoloQuota pieces long, a cross run
+// through both ways counting twice, before the coolant spills or the
+// clock runs out.  As soon as the pipe laid reaches that far, the piece
+// that meets the quota becomes a reservoir and the coolant rushes along
+// to it, RushFill ticks a piece; the reservoir takes PoolFill ticks to
+// fill, and the round is won PoolHold ticks after that.
+const (
+	SoloQuota = 13
+	RushFill  = 4
+	PoolFill  = 45
+	PoolHold  = 20
+)
+
 // The grids are drawn Cell pixels to a cell, GridTop pixels down the play
 // area, with each player's queue of pieces beside the outer side of their
 // grid.  Events are placed by these, and the renderer is sent them in the
@@ -64,7 +77,14 @@ var Info = game.Info{
 	Goal:     "Route!",
 	Controls: "arrows move, Z lays the next pipe",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		g.untimed = opt.Untimed
+		g.solo = opt.Solo
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -180,6 +200,15 @@ type Game struct {
 	P      [2]Player
 	result game.Result
 	events []game.Event // what happened in the last Step
+
+	// solo is set when only player 0 plays, to lay a pipe SoloQuota
+	// pieces long.  Once it's laid, Pool is the reservoir at its end, and
+	// Rush is set; Poured is the tick the reservoir filled, or 0.
+	solo    bool
+	untimed bool // set for a solo round with no clock (Options.Untimed)
+	Pool    link
+	Rush    bool
+	Poured  int
 }
 
 // New lays out a grid for both players: the source somewhere off the
@@ -244,6 +273,10 @@ func (g *Game) Step(in [2]game.Input) {
 		return
 	}
 	g.Tick++
+	if g.solo {
+		g.stepSolo(in[0])
+		return
+	}
 	for p := range g.P {
 		if !g.P[p].Spilled {
 			g.control(p, in[p])
@@ -328,12 +361,112 @@ func (g *Game) advance(p int) {
 	if inside(x, y) && g.Layout[y][x] == Open {
 		cell := pl.Grid[y][x]
 		if ch, out, ok := through(cell.Kind, f.Out.opposite()); ok && cell.Full&ch == 0 {
-			*f = Flow{X: x, Y: y, In: f.Out.opposite(), Out: out, Dur: g.fillTicks()}
+			*f = Flow{X: x, Y: y, In: f.Out.opposite(), Out: out, Dur: g.durAt(x, y)}
 			return
 		}
 	}
 	pl.Spilled = true
 	g.event(game.Destroyed, p, float64(f.X)+0.5+float64(step[0])/2, float64(f.Y)+0.5+float64(step[1])/2)
+}
+
+// durAt is how long the piece at x, y, entered now, takes to fill: as
+// fillTicks has it, unless the coolant is rushing to the reservoir.
+func (g *Game) durAt(x, y int) int {
+	switch {
+	case !g.Rush:
+		return g.fillTicks()
+	case x == g.Pool.X && y == g.Pool.Y:
+		return PoolFill
+	}
+	return RushFill
+}
+
+// stepSolo plays a tick of a solo round, player 0 alone: they lay pieces
+// until their pipe reaches the quota, and then the coolant rushes to the
+// reservoir at its end, without waiting for the countdown.  The round is
+// won a moment after the reservoir fills, or when the clock runs out if
+// it has, and lost if the coolant spills first or the clock runs out
+// before.
+func (g *Game) stepSolo(in game.Input) {
+	pl := &g.P[0]
+	if !pl.Spilled && !g.Rush {
+		g.control(0, in)
+		g.reserve()
+	}
+	f := &pl.Flow
+	switch {
+	case pl.Spilled || g.Poured > 0:
+	case f.In == 0:
+		if g.Rush || g.Tick >= Countdown {
+			g.event(game.Fire, 0, float64(g.SX)+0.5, float64(g.SY)+0.5)
+			g.advance(0)
+		}
+	default:
+		if f.T++; f.T >= f.Dur {
+			g.fill(0)
+			if g.Rush && f.X == g.Pool.X && f.Y == g.Pool.Y {
+				g.Poured = g.Tick
+				g.event(game.Cleared, 0, float64(f.X)+0.5, float64(f.Y)+0.5)
+			} else {
+				g.advance(0)
+			}
+		}
+	}
+	switch {
+	case g.Poured > 0 && (g.Tick >= g.Poured+PoolHold || g.timeUp(Limit)):
+		g.result = game.Win(0)
+	case pl.Spilled || g.timeUp(Limit):
+		g.result = game.Beaten
+	}
+}
+
+// path is the pieces player 0's coolant will fill from here, in order,
+// along the pipe already laid: the one it's in, if any, then those it
+// will go on through.  A cross run through both ways is there twice.
+func (g *Game) path() []link {
+	pl := &g.P[0]
+	f := pl.Flow
+	var p []link
+	if f.In != 0 {
+		p = append(p, link{f.X, f.Y, f.In})
+	}
+	return append(p, g.follow(&pl.Grid, f).ahead...)
+}
+
+// reserve marks the reservoir, once player 0's pipe reaches the quota, at
+// the piece that meets it, and sets the coolant rushing there.
+func (g *Game) reserve() {
+	pl := &g.P[0]
+	p := g.path()
+	i := SoloQuota - pl.Filled - 1
+	if i >= len(p) {
+		return
+	}
+	i = max(i, 0)
+	g.Pool, g.Rush = p[i], true
+	g.event(game.Landed, 0, float64(g.Pool.X)+0.5, float64(g.Pool.Y)+0.5)
+	if f := &pl.Flow; f.In != 0 {
+		if i == 0 {
+			f.T, f.Dur = 0, PoolFill
+		} else {
+			f.Dur = min(f.Dur, f.T+RushFill)
+		}
+	}
+}
+
+// toGo is how many more pieces a solo player's pipe needs to reach the
+// quota.
+func (g *Game) toGo() int {
+	if g.Rush {
+		return 0
+	}
+	return max(0, SoloQuota-g.P[0].Filled-len(g.path()))
+}
+
+// timeUp says whether a solo round's clock, limit ticks long, has run
+// out.  A round with no clock never runs out.
+func (g *Game) timeUp(limit int) bool {
+	return !g.untimed && g.Tick >= limit
 }
 
 // Waste is how many pieces on player p's grid the coolant hasn't touched.
@@ -483,10 +616,27 @@ type playerView struct {
 	Spilled bool     `json:"spilled"`
 }
 
+// poolView is a solo round's reservoir: its cell, the side the coolant
+// comes into it by, and how full it is, 0 to 1.
+type poolView struct {
+	X  int     `json:"x"`
+	Y  int     `json:"y"`
+	In Dir     `json:"in"`
+	K  float64 `json:"k"`
+}
+
 type view struct {
 	// Countdown is the ticks left before coolant flows, 0 once it does.
 	Countdown int           `json:"countdown"`
 	Players   [2]playerView `json:"players"`
+	// Solo is set in a solo round, with the quota of pieces to fill, and
+	// ToGo, how many more the pipe needs to reach it.  Pool is the
+	// reservoir once it's marked, and Rush is set from then on.
+	Solo  bool      `json:"solo,omitempty"`
+	Quota int       `json:"quota,omitempty"`
+	ToGo  int       `json:"toGo,omitempty"`
+	Pool  *poolView `json:"pool,omitempty"`
+	Rush  bool      `json:"rush,omitempty"`
 }
 
 func (g *Game) View() any {
@@ -510,6 +660,20 @@ func (g *Game) View() any {
 		}
 		w.Cursor, w.Next, w.Busy = spot{pl.CX, pl.CY}, pl.Next%len(g.Queue), pl.Busy
 		w.Filled, w.Waste, w.Spilled = pl.Filled, g.Waste(p), pl.Spilled
+	}
+	if g.solo {
+		v.Solo, v.Quota, v.ToGo, v.Rush = true, SoloQuota, g.toGo(), g.Rush
+		if g.Rush {
+			v.Countdown = 0
+			pv := &poolView{X: g.Pool.X, Y: g.Pool.Y, In: g.Pool.In}
+			switch f := g.P[0].Flow; {
+			case g.Poured > 0:
+				pv.K = 1
+			case f.X == g.Pool.X && f.Y == g.Pool.Y && f.In == g.Pool.In:
+				pv.K = float64(f.T) / float64(f.Dur)
+			}
+			v.Pool = pv
+		}
 	}
 	return v
 }

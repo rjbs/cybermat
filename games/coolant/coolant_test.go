@@ -2,6 +2,7 @@ package coolant
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -306,4 +307,121 @@ func TestEvents(t *testing.T) {
 func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.25)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.25)
+}
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.6, 0)
+}
+
+func TestUntimed(t *testing.T) {
+	gametest.CheckUntimed(t, Info, 20, Limit)
+}
+
+// layAlone is lay for a solo round, the source's outlet on side out, with
+// player 0 needing need more pieces filled to reach the quota.
+func layAlone(rows []string, out Dir, need int) *Game {
+	g := lay(rows, out)
+	g.solo = true
+	g.P[0].Filled = SoloQuota - need
+	return g
+}
+
+// pathLength lays out rows, the source's outlet on side out, and checks
+// how many pieces the solo player's coolant has laid out ahead of it.
+func pathLength(t *testing.T, name string, rows []string, out Dir, want int) {
+	t.Helper()
+	if got := len(layAlone(rows, out, SoloQuota).path()); got != want {
+		t.Errorf("%s: path %d long, want %d", name, got, want)
+	}
+}
+
+func TestPathLength(t *testing.T) {
+	pathLength(t, "nothing laid", []string{"@......"}, East, 0)
+	pathLength(t, "a straight run", []string{"@---..."}, East, 3)
+	pathLength(t, "stops at a mismatch", []string{"@--|---"}, East, 2)
+	pathLength(t, "pieces off the pipe don't count", []string{"@--....", "...---."}, East, 2)
+	pathLength(t, "a cross run through twice", []string{
+		".r7....",
+		"@+J....",
+		".|.....",
+	}, East, 6)
+}
+
+// reserving lays out rows, the source pointing east, with player 0
+// needing need more pieces, deals kind and lays it at x, y in a solo
+// round, before the coolant flows.  It checks whether the reservoir was
+// marked, and if so at which cell, and how many pieces are then to go.
+func reserving(t *testing.T, name string, rows []string, need, x, y int, kind byte, wantPool *spot, wantToGo int) {
+	t.Helper()
+	g := layAlone(rows, East, need)
+	g.Queue = string(kind)
+	g.P[0].CX, g.P[0].CY = x, y
+	g.Step([2]game.Input{{Pressed: game.A}})
+	var pool *spot
+	if g.Rush {
+		pool = &spot{g.Pool.X, g.Pool.Y}
+	}
+	if !reflect.DeepEqual(pool, wantPool) || g.toGo() != wantToGo {
+		t.Errorf("%s: reservoir %v with %d to go, want %v with %d", name, pool, g.toGo(), wantPool, wantToGo)
+	}
+}
+
+func TestReserving(t *testing.T) {
+	cross := []string{".r7....", "@.J....", ".|....."}
+	reserving(t, "short of the quota", []string{"@--...."}, 4, 3, 0, '-', nil, 1)
+	reserving(t, "laying the last piece", []string{"@--...."}, 3, 3, 0, '-', &spot{3, 0}, 0)
+	reserving(t, "joining up a pipe past the quota", []string{"@--.---"}, 4, 3, 0, '-', &spot{4, 0}, 0)
+	reserving(t, "replacing a piece of the pipe", []string{"@--|---"}, 4, 3, 0, '-', &spot{4, 0}, 0)
+	reserving(t, "breaking the pipe", []string{"@------"}, 5, 2, 0, '|', nil, 4)
+	reserving(t, "a cross short by one", cross, 7, 1, 1, '+', nil, 1)
+	reserving(t, "a cross counted twice", cross, 6, 1, 1, '+', &spot{1, 2}, 0)
+	reserving(t, "the reservoir at a cross", cross, 5, 1, 1, '+', &spot{1, 1}, 0)
+}
+
+// soloRound lays out rows, the source pointing east, with player 0
+// needing need more pieces, in a solo round from tick, untimed or not,
+// and runs it, pressing Z at x, y on each tick, for up to ticks ticks or
+// until it ends.  The pieces dealt are '-' and then '|' over and over.  It checks how it ended and when, and where the
+// reservoir filled, if it did, from the events.
+func soloRound(t *testing.T, name string, rows []string, need, tick int, untimed bool, x, y, ticks int, want game.Result, wantTick int, wantCleared []string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := layAlone(rows, East, need)
+		g.untimed = untimed
+		g.Queue = "-|"
+		g.Tick = tick
+		g.P[0].CX, g.P[0].CY = x, y
+		var cleared []string
+		for range ticks {
+			g.Step([2]game.Input{{Pressed: game.A}})
+			for _, ev := range g.Events() {
+				if ev.Kind == game.Cleared {
+					cleared = append(cleared, fmt.Sprintf("%g,%g", (ev.X-gridX(0))/Cell, (ev.Y-GridTop)/Cell))
+				}
+			}
+			if g.Result().Done {
+				break
+			}
+		}
+		if got := g.Result(); got != want || g.Tick != wantTick {
+			t.Errorf("result %+v at tick %d, want %+v at %d", got, g.Tick, want, wantTick)
+		}
+		if !slices.Equal(cleared, wantCleared) {
+			t.Errorf("cleared %v, want %v", cleared, wantCleared)
+		}
+	})
+}
+
+func TestSoloRounds(t *testing.T) {
+	pipe := []string{"@------"}
+	rush := 1 + 4*RushFill + PoolFill + PoolHold
+	soloRound(t, "the rush starts before the countdown", pipe, 5, 0, false, 6, 6, Limit, game.Win(0), rush, []string{"5.5,0.5"})
+	soloRound(t, "the rush beats the clock", pipe, 5, Limit-rush-1, false, 6, 6, Limit, game.Win(0), Limit-1, []string{"5.5,0.5"})
+	soloRound(t, "the clock beats the rush", pipe, 5, Limit-rush+PoolHold+1, false, 6, 6, Limit, game.Beaten, Limit, nil)
+	soloRound(t, "the clock waits on a full reservoir", pipe, 5, Limit-rush+1, false, 6, 6, Limit, game.Win(0), Limit, []string{"5.5,0.5"})
+	soloRound(t, "untimed, the rush runs past the limit", pipe, 5, Limit-rush+1, true, 6, 6, Limit, game.Win(0), Limit+1, []string{"5.5,0.5"})
+	soloRound(t, "placing is locked once marked", []string{"@--...."}, 3, 0, false, 3, 0, Limit, game.Win(0), 1+2*RushFill+PoolFill+PoolHold, []string{"3.5,0.5"})
+	soloRound(t, "spilling short of the quota", []string{"@-....."}, 7, Countdown-1, false, 6, 6, Limit, game.Beaten, Countdown+StartFill, nil)
+	soloRound(t, "the clock, timed", pipe, 7, Limit-10, false, 6, 6, 20, game.Beaten, Limit, nil)
+	soloRound(t, "no clock, untimed", pipe, 7, Limit-10, true, 6, 6, 20, game.Ongoing, Limit+10, nil)
 }

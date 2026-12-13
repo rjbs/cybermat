@@ -1,6 +1,8 @@
 // Coolant: draws the game's view, two grids side by side, player 0 left,
 // each with its queue of pieces on its outer side.  The grids' sizes and
-// places, the layout, and the queue come from the round's setup.
+// places, the layout, and the queue come from the round's setup.  In a
+// solo round only player 0's is drawn, with the pieces their pipe still
+// needs, and once it has them, the reservoir at its end.
 //
 // A piece is drawn as a hollow tube in a neutral color; coolant fills it
 // in its player's color.  Sides of a cell are bits, as setup.dirs orders
@@ -85,7 +87,44 @@ function coolant(ctx, s, pts, color) {
   line(ctx, pts, color, s * 0.38 - 9, 10);
 }
 
-function grid(ctx, w, p, f, countdown) {
+// reservoir draws a solo round's reservoir in the cell at (x, y), size s:
+// a stub of tube from the side the coolant comes in by to a round pool,
+// which fills from the bottom up as k goes from 0 to 1.  It pulses while
+// it waits for the coolant.
+function reservoir(ctx, dirs, x, y, s, pool, color, t) {
+  const h = s / 2, cx = x + h, cy = y + h, r = s * 0.36;
+  const [dx, dy] = dirs[bitIndex(pool.in)];
+  const stub = [[cx + dx * h, cy + dy * h], [cx + dx * r, cy + dy * r]];
+  line(ctx, stub, MUTE, s * 0.38, 4);
+  line(ctx, stub, BG, s * 0.38 - 4, 0);
+  if (pool.k > 0) coolant(ctx, s, stub, color);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = BG;
+  ctx.fill();
+  ctx.clip();
+  if (pool.k > 0) {
+    const level = cy + r - 2 * r * pool.k;
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = color;
+    glow(ctx, color, 12);
+    ctx.fillRect(cx - r, level, 2 * r, cy + r - level);
+    ctx.globalAlpha = 1;
+    stroke(ctx, [[cx - r, level], [cx + r, level]], color, { width: 2, blur: 8 });
+  }
+  ctx.restore();
+  circle(ctx, cx, cy, r, color, { width: 2.5, blur: pool.k >= 1 ? 16 : 8 });
+  if (pool.k < 1) {
+    const pulse = (t % 800) / 800;
+    ctx.save();
+    ctx.globalAlpha = 1 - pulse;
+    circle(ctx, cx, cy, r + s * 0.12 * pulse, color, { width: 1.5, blur: 6 });
+    ctx.restore();
+  }
+}
+
+function grid(ctx, w, p, f, countdown, pool) {
   const { cols, rows, cell: s, top, dirs, opens, source, sourceOut } = f.setup;
   const x0 = f.setup.gridX[p], color = PLAYER[p];
   const wide = cols * s, tall = rows * s;
@@ -125,11 +164,16 @@ function grid(ctx, w, p, f, countdown) {
   }
 
   const flow = w.flow;
+  const isPool = (x, y) => pool && pool.x === x && pool.y === y;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const ch = w.rows[y][x];
       if (ch === '.') continue;
       const [cx, cy] = at(x, y);
+      if (isPool(x, y)) {
+        reservoir(ctx, dirs, cx, cy, s, pool, color, f.t);
+        continue;
+      }
       const mask = opens[ch];
       piece(ctx, dirs, cx, cy, s, mask, MUTE);
       const full = +w.full[y][x];
@@ -138,7 +182,7 @@ function grid(ctx, w, p, f, countdown) {
       });
     }
   }
-  if (flow.in && !w.spilled) {
+  if (flow.in && !w.spilled && !(isPool(flow.x, flow.y) && flow.in === pool.in)) {
     const [cx, cy] = at(flow.x, flow.y);
     coolant(ctx, s, tube(dirs, cx, cy, s, flow.in, flow.out, flow.k), color);
   }
@@ -154,7 +198,7 @@ function grid(ctx, w, p, f, countdown) {
     ctx.restore();
   }
 
-  if (!w.spilled) {
+  if (!w.spilled && !pool) {
     const [cx, cy] = at(w.cursor.x, w.cursor.y);
     const next = f.setup.queue[w.next];
     ctx.save();
@@ -198,10 +242,26 @@ function queue(ctx, w, p, f) {
 }
 
 export function draw(ctx, v, f) {
+  if (v.solo) {
+    grid(ctx, v.players[0], 0, f, v.countdown, v.pool);
+    queue(ctx, v.players[0], 0, f);
+    toGo(ctx, v.toGo ?? 0, f);
+    return;
+  }
   v.players.forEach((w, p) => {
     grid(ctx, w, p, f, v.countdown);
     queue(ctx, w, p, f);
   });
+}
+
+// toGo draws a solo round's countdown of pieces the pipe still needs,
+// under player 0's queue.
+function toGo(ctx, n, f) {
+  const { top, preview, shown, queueX } = f.setup;
+  const cx = queueX[0] + preview / 2, y = top + shown * (preview + 10) + 30;
+  text(ctx, 'PIECES', cx, y, { size: 13, color: MUTE, spacing: 3 });
+  text(ctx, 'TO GO', cx, y + 17, { size: 13, color: MUTE, spacing: 3 });
+  text(ctx, `${n}`, cx, y + 58, { size: 48, weight: 700, color: n > 0 ? INK : PLAYER[0], blur: n > 0 ? 0 : 12 });
 }
 
 // icon draws the game's emblem for a washing machine's window: centred

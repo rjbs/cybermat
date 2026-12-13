@@ -22,9 +22,17 @@ var skills = []skill{
 // looking again.
 const IdleLook = 30
 
+// QuotaBonus is how much better than any other a piece is judged that
+// takes a solo pipe to its quota.
+const QuotaBonus = 50.0
+
 // Slack is how much worse than the best kind a piece may be judged and
-// still be laid on the pipe.
-const Slack = 4.0
+// still be laid on the pipe, and SoloSlack the same in a solo round,
+// where a long pipe needn't be the longest and any that holds will do.
+const (
+	Slack     = 4.0
+	SoloSlack = 8.0
+)
 
 type CPU struct {
 	player int
@@ -45,7 +53,7 @@ type CPU struct {
 func (c *CPU) Think(gg game.Game) game.Input {
 	g := gg.(*Game)
 	pl := &g.P[c.player]
-	if pl.Spilled {
+	if pl.Spilled || g.Rush {
 		return game.Input{}
 	}
 	if pl.Next+1 != c.piece {
@@ -160,7 +168,11 @@ func (c *CPU) plan(g *Game) (spot, bool) {
 			best = v
 		}
 	}
-	if fits && (mine >= best-Slack || c.hurried(g, r)) {
+	slack := Slack
+	if g.solo {
+		slack = SoloSlack
+	}
+	if fits && (mine >= best-slack || c.hurried(g, r)) {
 		return head, false
 	}
 	return c.dump(g, r), false
@@ -193,7 +205,9 @@ func (c *CPU) value(g *Game, r run, k uint8) (v float64, ok bool) {
 	grid[h.Y][h.X] = Pipe{Kind: k}
 	on := g.follow(&grid, Flow{X: h.X, Y: h.Y, In: h.In, Out: out})
 	v = 1 + float64(len(on.ahead))
-	if on.open {
+	if g.solo && g.P[0].Filled+len(g.path())+int(v) >= SoloQuota {
+		v += QuotaBonus
+	} else if on.open {
 		v++
 		taken := map[spot]bool{{h.X, h.Y}: true}
 		f := g.P[c.player].Flow
