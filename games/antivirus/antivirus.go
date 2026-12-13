@@ -61,7 +61,13 @@ var Info = game.Info{
 	Goal:     "Purge!",
 	Controls: "←/→ move, ↑/Z turn, X turn back, ↓ drop",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		g.solo = opt.Solo
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -107,6 +113,9 @@ type Game struct {
 	P      [2]Player
 	result game.Result
 	events []game.Event // what happened in the last Step
+	// solo is set when only player 0 plays: clear every virus before
+	// topping out or the limit, with no junk coming in.
+	solo bool
 }
 
 func New(seed uint64) *Game {
@@ -157,6 +166,9 @@ func (g *Game) Step(in [2]game.Input) {
 	// so neither sees the other's clear first.
 	var sent [2][]uint8
 	for p := range g.P {
+		if g.solo && p == 1 {
+			continue
+		}
 		if g.P[p].Flash > 0 {
 			g.P[p].Flash--
 		}
@@ -165,13 +177,22 @@ func (g *Game) Step(in [2]game.Input) {
 		}
 	}
 	for p, s := range sent {
-		if len(s) > 0 {
+		if len(s) > 0 && !g.solo {
 			o := &g.P[1-p]
 			o.Pending = append(o.Pending, s...)[:min(MaxJunk, len(o.Pending)+len(s))]
 			g.P[p].Sent, g.P[p].Flash = len(s), FlashTicks
 		}
 	}
 
+	if g.solo {
+		switch {
+		case g.P[0].Viruses == 0:
+			g.result = game.Win(0)
+		case g.P[0].Out || g.Tick >= Limit:
+			g.result = game.Beaten
+		}
+		return
+	}
 	clean := [2]bool{g.P[0].Viruses == 0, g.P[1].Viruses == 0}
 	out := [2]bool{g.P[0].Out, g.P[1].Out}
 	switch {

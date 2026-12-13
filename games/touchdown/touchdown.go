@@ -56,7 +56,13 @@ var Info = game.Info{
 	Goal:     "Land!",
 	Controls: "←/→ rotate · ↑ or Z thrust",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		g.solo = opt.Solo
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return newCPU(g.(*Game), player, skills[skill], seed)
 	},
@@ -104,6 +110,7 @@ type Game struct {
 	Pad     Pad
 	result  game.Result
 	events  []game.Event // what happened in the last Step
+	solo    bool         // whether only player 0 flies: land and you've won
 }
 
 // New lays out the ground at random and drops both landers in at the same
@@ -151,6 +158,9 @@ func (g *Game) Step(in [2]game.Input) {
 	g.Tick++
 	var score [2]int
 	for p := range g.Landers {
+		if g.solo && p == 1 {
+			continue
+		}
 		g.fly(p, in[p])
 		l := g.Landers[p]
 		switch {
@@ -161,6 +171,15 @@ func (g *Game) Step(in [2]game.Input) {
 			score[p] = -1
 			g.event(game.Destroyed, p)
 		}
+	}
+	if g.solo {
+		switch {
+		case score[0] == 1:
+			g.result = game.Win(0)
+		case score[0] == -1 || g.Tick >= Limit:
+			g.result = game.Beaten
+		}
+		return
 	}
 	switch {
 	case score[0] > score[1]:

@@ -17,6 +17,7 @@ package bastion
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 
 	"cybermat/game"
 )
@@ -83,7 +84,15 @@ var Info = game.Info{
 	Goal:     "Defend!",
 	Controls: "arrows aim, Z fires from the left base, X from the right",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		if opt.Solo {
+			g.goSolo(seed)
+		}
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -183,6 +192,9 @@ type Game struct {
 	nextID int
 	result game.Result
 	events []game.Event
+	// solo is set when only player 0 defends: they face the wave alone,
+	// with nothing sent across, and win if a city stands at its end.
+	solo bool
 }
 
 func New(seed uint64) *Game {
@@ -199,6 +211,20 @@ func New(seed uint64) *Game {
 		g.send[p] = rand.New(rand.NewPCG(seed, 3))
 	}
 	return g
+}
+
+// goSolo readies a solo round.  In a duel, about as many missiles again
+// are sent across by the other player; alone, half a wave more comes in
+// alongside the first in their place.
+func (g *Game) goSolo(seed uint64) {
+	g.solo = true
+	pl := &g.P[0]
+	for i, l := range makeWave(rand.New(rand.NewPCG(seed, 5))) {
+		if i%2 == 0 {
+			pl.Due = append(pl.Due, l)
+		}
+	}
+	slices.SortStableFunc(pl.Due, func(a, b launch) int { return a.At - b.At })
 }
 
 // makeWave is the attack both halves face: missiles from across the top,
@@ -230,6 +256,9 @@ func (g *Game) Step(in [2]game.Input) {
 	g.Tick++
 	var sends [2]int
 	for p := range g.P {
+		if g.solo && p == 1 {
+			continue
+		}
 		g.aim(p, in[p])
 		g.fire(p, in[p])
 		sends[1-p] = g.advance(p)
@@ -237,6 +266,9 @@ func (g *Game) Step(in [2]game.Input) {
 	// Sends are queued only after both halves have moved, so neither
 	// player's sends depend on who's stepped first.
 	for p, n := range sends {
+		if g.solo {
+			break
+		}
 		for range n {
 			g.queueSent(p)
 		}
@@ -438,6 +470,15 @@ func (g *Game) queueSent(p int) {
 
 func (g *Game) decide() {
 	a, b := &g.P[0], &g.P[1]
+	if g.solo {
+		switch {
+		case a.CitiesLeft() == 0:
+			g.result = game.Beaten
+		case a.quiet() || g.Tick >= Limit:
+			g.result = game.Win(0)
+		}
+		return
+	}
 	razed := a.CitiesLeft() == 0 || b.CitiesLeft() == 0
 	if razed || (a.quiet() && b.quiet()) || g.Tick >= Limit {
 		g.result = rank(a, b)

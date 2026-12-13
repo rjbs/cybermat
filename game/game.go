@@ -45,6 +45,9 @@ func Win(player int) Result { return Result{Done: true, Winner: player} }
 
 var Tie = Result{Done: true, Winner: -1}
 
+// Beaten is how a solo round ends in a loss: the game won.
+var Beaten = Win(1)
+
 type Game interface {
 	// Step advances the game one tick with each player's input.
 	Step(in [2]Input)
@@ -131,6 +134,10 @@ type Options struct {
 	// Behind is the player trailing in the series, or -1 if level.  A game
 	// with an asymmetric start can hand that player the advantage.
 	Behind int
+	// Solo is set for a round with one player, in seat 0; seat 1 is empty.
+	// The game should leave that seat out of play, and judge player 0
+	// alone: Win(0) if they won, and Beaten if they lost.
+	Solo bool
 }
 
 type Info struct {
@@ -142,6 +149,12 @@ type Info struct {
 	// Limit is the most ticks a round may last.  A game should decide on
 	// its own before then; if it hasn't, the round is a tie.
 	Limit int `json:"limit"`
+
+	// Solo is whether the game has a solo round (see Options.Solo), and
+	// Halves whether its play area is two halves, player 0's on the left,
+	// so that a solo round can show that half alone, centred.
+	Solo   bool `json:"solo,omitempty"`
+	Halves bool `json:"halves,omitempty"`
 
 	New func(seed uint64, opt Options) Game `json:"-"`
 	// CPU makes a player for the given seat; skill runs from 0 (easy) to

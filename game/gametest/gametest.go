@@ -97,3 +97,59 @@ func CheckRounds(t *testing.T, info game.Info, n int, skills [2]int, maxTieShare
 		t.Errorf("%s: round won't encode: %v", info.Key, err)
 	}
 }
+
+// PlaySolo runs a solo round of info's game, the way the series would,
+// with player 0 a CPU of the given skill, or idle if skill is negative,
+// and seat 1 empty.  It returns whether player 0 won and how many ticks it
+// took.  A round still going at the limit is lost, as it would be in play.
+func PlaySolo(info game.Info, seed uint64, skill int) (bool, int) {
+	g := info.New(seed, game.Options{Behind: -1, Solo: true})
+	var cpu game.CPU
+	if skill >= 0 {
+		cpu = info.CPU(g, 0, skill, seed+1)
+	}
+	for tick := 1; tick <= info.Limit; tick++ {
+		var in [2]game.Input
+		if cpu != nil {
+			in[0] = cpu.Think(g)
+		}
+		g.Step(in)
+		if r := g.Result(); r.Done {
+			return r.Winner == 0, tick
+		}
+	}
+	return false, info.Limit
+}
+
+// CheckSolo plays solo rounds of info's game over seeds 1 through n, once
+// with a CPU of the given skill and once with no one at the controls.  It
+// fails if the CPU wins less than minWin of its rounds, if no one wins
+// more than maxIdle of theirs, or if replaying a seed gives a different
+// result.
+func CheckSolo(t *testing.T, info game.Info, n, skill int, minWin, maxIdle float64) {
+	t.Helper()
+	if !info.Solo {
+		t.Fatalf("%s: has no solo round", info.Key)
+	}
+	for _, who := range []int{skill, -1} {
+		won, ticks := 0, 0
+		for seed := uint64(1); seed <= uint64(n); seed++ {
+			w, took := PlaySolo(info, seed, who)
+			if again, took2 := PlaySolo(info, seed, who); again != w || took2 != took {
+				t.Fatalf("seed %d: solo replay gave %v in %d ticks, first %v in %d", seed, again, took2, w, took)
+			}
+			if w {
+				won++
+			}
+			ticks += took
+		}
+		share := float64(won) / float64(n)
+		t.Logf("%s solo, skill %d: won %d of %d, mean %.1fs", info.Key, who, won, n, float64(ticks)/float64(n)/game.TickHz)
+		if who >= 0 && share < minWin {
+			t.Errorf("%s solo: the CPU won %.0f%%, want at least %.0f%%", info.Key, share*100, minWin*100)
+		}
+		if who < 0 && share > maxIdle {
+			t.Errorf("%s solo: no one won %.0f%%, want at most %.0f%%", info.Key, share*100, maxIdle*100)
+		}
+	}
+}

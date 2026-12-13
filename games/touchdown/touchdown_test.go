@@ -211,3 +211,7 @@ func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.25)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.25)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.5, 0)
+}
