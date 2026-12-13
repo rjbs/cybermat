@@ -193,6 +193,7 @@ function copyText(str) {
 
 const menu = createMenu({
   games: () => view.known ? playable(view.known) : [],
+  catalog: () => view.known ? catalog(view.known) : [],
   renderers,
   connection: () => mode.cpu ? 'cpu' : mode.host ? 'host' : 'guest',
   friendHere: () => !!view.hello && !view.hello.vsCPU,
@@ -205,20 +206,31 @@ const menu = createMenu({
   attract: () => send({ type: 'attract' }),
   copy: copyText,
   preview,
+  frames,
   sounds: () => sound.BOARD,
   play: sound.play,
   muted: sound.isMuted,
 });
 
-// preview is the game select's picture of a game, from shots/, loaded the
-// first time it's asked for; until it has loaded, there's none.
-const previews = {};
-function preview(key) {
-  if (!previews[key]) {
-    previews[key] = new Image();
-    previews[key].src = `shots/${key}.webp`;
+// picture is the image at path, loaded the first time it's asked for;
+// until it has loaded, there's none.
+const pictures = {};
+function picture(path) {
+  if (!pictures[path]) {
+    pictures[path] = new Image();
+    pictures[path].src = path;
   }
-  return previews[key].complete && previews[key].naturalWidth ? previews[key] : null;
+  return pictures[path].complete && pictures[path].naturalWidth ? pictures[path] : null;
+}
+
+// preview is the game select's picture of a game, from shots/, and frames
+// the gallery's three, from early, middle and late in a round, each null
+// until it has loaded.
+function preview(key) {
+  return picture(`shots/${key}.webp`);
+}
+function frames(key) {
+  return [1, 2, 3].map(n => picture(`shots/gallery/${key}-${n}.webp`));
 }
 
 // startSeries asks for a series, with { skill, games }, now if we're
@@ -418,10 +430,16 @@ function drawDemo() {
 }
 
 // playable is the games a series may draw, of those in a hello; the rest
-// are only for demos, and aren't offered or listed.  They're in order
+// are only for demos or the gallery, and aren't offered.  They're in order
 // of name, as they're listed.
 function playable(hello) {
-  return hello.games.filter(g => hello.playable.includes(g.key))
+  return catalog(hello).filter(g => g.playable);
+}
+
+// catalog is every game in a hello, for the gallery, in order of name,
+// each marked playable or not.
+function catalog(hello) {
+  return hello.games.map(g => ({ ...g, playable: hello.playable.includes(g.key) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

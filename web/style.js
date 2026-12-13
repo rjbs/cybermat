@@ -107,6 +107,26 @@ export function text(ctx, str, x, y, {
   ctx.restore();
 }
 
+// wrap breaks str into lines no wider than w, set at size and weight.
+export function wrap(ctx, str, w, size, weight = 600) {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  const lines = [];
+  let line = '';
+  for (const word of str.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > w) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  ctx.restore();
+  return lines;
+}
+
 // backdrop paints the ground and its grid over a w by h region.
 export function backdrop(ctx, w, h, step = 40) {
   ctx.fillStyle = BG;

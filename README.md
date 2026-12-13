@@ -22,7 +22,10 @@ games that have a solo round (`Info.Solo`) coming up one after another.  In
 the Spin Cycle the clock runs and you have three machines of your own: each
 game lost breaks one, and when none is left it's over.  The Delicate Cycle
 has no clock and no machines, and goes on until you quit.  Custom chooses
-Classic or a cycle, and which games are in it.  Enter pauses a cycle: the
+Classic or a cycle, and which games are in it.  The Games is a gallery of
+every machine, each with a page on how to play it, its keys, frames of a
+round, and the game it's after; the arrows go from page to page as they'd
+move about the gallery.  Enter pauses a cycle: the
 game is hidden while it's paused, so a pause can't be used to study the
 board, and the pause menu can quit.  The keys are an emulator's: the
 arrows, Z and X for the A and B buttons, and Enter for Start.  In the menus, Z (or Enter) is OK and X is
@@ -35,7 +38,8 @@ Games are named by their keys.  To list every game's key and name:
 
 To keep games out of play, give their keys, comma-separated, to `-skip`.  A
 skipped game isn't put on the wall, and isn't offered in Custom's game
-select.  To keep games out of the attract-mode demos,
+select; the gallery still shows it, with an OUT OF ORDER sign hung on
+it.  To keep games out of the attract-mode demos,
 use `-skip-demo`.  The two are independent, so a game still in development
 can stay out of play but turn up in demos to tease, or the other way round:
 
@@ -104,5 +108,8 @@ in the screenshots is set as it is in the browser.  `shots.mjs` says how to
 choose a better moment of a round for a game's screenshot.
 
 The third directory, `web/shots`, gets the previews that Custom's game
-select shows, so they're drawn from the same moments.  Redraw them along
-with the site's, or the menu will show a game as it used to look.
+select shows, so they're drawn from the same moments, and in
+`web/shots/gallery` the three frames of each game that its gallery page
+shows, from early, middle and late in the round (`FRAMES` in `shots.mjs`
+can move them).  Redraw them along with the site's, or the menus will show
+a game as it used to look.

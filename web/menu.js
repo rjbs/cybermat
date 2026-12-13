@@ -1,5 +1,6 @@
 // menu.js runs the screens before a series: the top menu, choosing an
-// opponent, inviting a friend, and choosing the games.  They run wholly in
+// opponent, inviting a friend, and choosing the games; and the gallery,
+// with a page about each game.  They run wholly in
 // the browser, so moving around them never waits on the network; the
 // server hears only the outcome, as a start.
 //
@@ -7,13 +8,17 @@
 // Start) chooses, and back (X) goes back a screen.  A choice made sounds a
 // tick, and one that can't be made, like an empty game select's START, a
 // buzz.  On the game select, a tap
-// of OK toggles a game, and holding it chooses that game alone.
+// of OK toggles a game, and holding it chooses that game alone.  On a
+// game's page in the gallery, the arrows go to the next game's page, as
+// they would move about the gallery's grid.
 //
 // On the top menu, or in attract mode, the old code (up, up, down, down,
 // left, right, left, right, B, A) opens the system menu, for the staff.
 //
 // What the menus need of the client, they get from ctl:
 //   games()       the games a series may use, in order of name
+//   catalog()     every game, for the gallery, in order of name, each
+//                 marked playable or not
 //   renderers     each game's renderer, by key, for its icon
 //   connection()  'cpu', 'host' or 'guest': how we're connected now
 //   ready()       whether the server has said hello
@@ -27,16 +32,25 @@
 //   attract()     ask for an attract-mode demo
 //   copy(text)    put text on the clipboard
 //   preview(key)  a game's preview image, once it has loaded
+//   frames(key)   a game's three frames, early, middle and late in a
+//                 round, for the gallery, each null until it has loaded
 //   sounds()      every sound, for the sound board: { key, label, note }
 //   play(key)     play one of them
 //   muted()       whether sound is off
-import { W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG, FONT, box, circle, stroke, text } from './style.js';
+import { W, H, HUD, AREA, PLAYER, INK, MUTE, DIM, ACCENT, BG, box, circle, stroke, text, wrap } from './style.js';
+import { drawKeys, outOfOrder } from './gallery.js';
 
 // HOLD is how long, in ms, OK must be held on a game to choose it alone.
 export const HOLD = 750;
 
 const TITLE = 'CYBER LAUNDROMAT';
 const TURN = 9000; // ms per turn of an icon
+// STILL is the moment the gallery draws icons at, since they don't move
+// there, and SLIDE how long, in ms, each of a game's frames is shown on
+// its page, with FADE of that spent fading from one to the next.
+const STILL = 2600;
+const SLIDE = 2500;
+const FADE = 350;
 
 const MODES = [
   { key: 'classic', label: 'CLASSIC', note: 'Every game on the wall · three in a row takes it' },
@@ -44,7 +58,9 @@ const MODES = [
   { key: 'delicate', label: 'DELICATE CYCLE', note: 'Just play some games, as long as you like' },
   { key: 'custom', label: 'CUSTOM', note: 'Choose the cycle, and which games are in it' },
 ];
-// CYCLES are what CUSTOM chooses among, and SOLO the ones played alone.
+// TOP is the top menu: the modes, then the gallery.  CYCLES are what
+// CUSTOM chooses among, and SOLO the ones played alone.
+const GALLERY = { key: 'gallery', label: 'THE GAMES', note: 'Every machine in the place, and how it plays' };
 const CYCLES = MODES.filter(x => x.key !== 'custom');
 const SOLO = ['spin', 'delicate'];
 // CODE is the way into the system menu, and SYSTEM what's on it.
@@ -68,7 +84,7 @@ export function createMenu(ctl) {
     mode: 'classic', // classic, spin or delicate
     custom: false, // whether the games are to be chosen
     skill: 1,
-    focus: { top: 0, cycle: 0, opponent: 1, invite: 0, games: 0, system: 0, sounds: 0 },
+    focus: { top: 0, cycle: 0, opponent: 1, invite: 0, games: 0, system: 0, sounds: 0, gallery: 0 },
     typed: [], // the last keys pressed on the top menu or in attract mode
     picked: null, // the chosen games' keys, once the games are known
     // holding is set while OK is held on a game: since when, on which
@@ -77,6 +93,7 @@ export function createMenu(ctl) {
     copied: -Infinity, // when the link was last copied
     shown: null, // the game the game select last had focused, for its preview
     greeted: false, // whether the invite screen has seen our friend arrive
+    since: null, // when the game page showing was turned to, for its frames
   };
 
   function go(screen) {
@@ -166,12 +183,14 @@ export function createMenu(ctl) {
 
     top: {
       key(a) {
-        if (a === 'up' || a === 'down') m.focus.top = cycle(m.focus.top, a === 'up' ? -1 : 1, MODES.length);
-        if (a === 'a' && modes()[m.focus.top].off) nope();
-        if (a === 'a' && !modes()[m.focus.top].off) {
+        const items = top();
+        if (a === 'up' || a === 'down') m.focus.top = cycle(m.focus.top, a === 'up' ? -1 : 1, items.length);
+        if (a === 'a' && items[m.focus.top].off) nope();
+        if (a === 'a' && !items[m.focus.top].off) {
           ok();
-          const key = MODES[m.focus.top].key;
+          const key = items[m.focus.top].key;
           if (key === 'custom') go('cycle');
+          else if (key === 'gallery') go('gallery');
           else begin(key, false);
         }
         if (a === 'b' && ctl.connection() === 'cpu') {
@@ -181,10 +200,10 @@ export function createMenu(ctl) {
       },
       draw(ctx, t) {
         const cy = HUD + (H - HUD) / 2;
-        text(ctx, TITLE, W / 2, cy - 170, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
+        text(ctx, TITLE, W / 2, cy - 196, { size: 56, weight: 700, color: PLAYER[0], blur: 14, spacing: 10 });
         text(ctx, 'Open all hours.  Play a friend or the staff on the wall, or take a cycle alone.',
-          W / 2, cy - 112, { size: 17, color: MUTE });
-        list(ctx, modes(), m.focus.top, cy - 50, t);
+          W / 2, cy - 140, { size: 17, color: MUTE });
+        list(ctx, top(), m.focus.top, cy - 100, t, 70);
         hint(ctx, ctl.connection() === 'cpu' ? '↑ ↓ move · Z choose · X back' : '↑ ↓ move · Z choose');
       },
     },
@@ -342,6 +361,54 @@ export function createMenu(ctl) {
       },
     },
 
+    gallery: {
+      key(a) {
+        const items = galleryItems();
+        if (a === 'b') return back();
+        if (!items.length) {
+          if (a === 'a') nope();
+          return;
+        }
+        if (['up', 'down', 'left', 'right'].includes(a)) move(items, a);
+        if (a === 'a') {
+          ok();
+          m.since = null;
+          go('about');
+        }
+      },
+      draw(ctx, t) {
+        const items = galleryItems();
+        const f = Math.min(m.focus.gallery, items.length - 1);
+        heading(ctx, 'THE GAMES', null, 84);
+        const out = items.filter(it => !it.game.playable).length;
+        text(ctx, `${items.length} MACHINES`, 30, 84, { align: 'left', size: 14, color: MUTE, spacing: 2 });
+        if (out) text(ctx, `${out} OUT OF ORDER`, W - 30, 84, { align: 'right', size: 14, color: MUTE, spacing: 2 });
+        items.forEach((it, i) => galleryCell(ctx, it, i === f, t, ctl.renderers[it.key]));
+        const g = items[f]?.game;
+        if (g?.original) text(ctx, `after ${g.original}`, W / 2, 592, { size: 14, color: MUTE });
+        hint(ctx, 'ARROWS move · Z about this game · X back');
+      },
+    },
+
+    about: {
+      key(a) {
+        const items = galleryItems();
+        if (a === 'b') return back();
+        if (items.length && ['up', 'down', 'left', 'right'].includes(a)) {
+          move(items, a);
+          m.since = null;
+        }
+      },
+      draw(ctx, t) {
+        const items = galleryItems();
+        const it = items[Math.min(m.focus.gallery, items.length - 1)];
+        if (!it) return back();
+        m.since ??= t;
+        page(ctx, it, ctl.renderers[it.key], ctl.frames(it.key), ctl.preview(it.key), t - m.since);
+        hint(ctx, 'ARROWS the next game · X back to the games');
+      },
+    },
+
     system: {
       key(a) {
         if (a === 'up' || a === 'down') m.focus.system = cycle(m.focus.system, a === 'up' ? -1 : 1, SYSTEM.length);
@@ -398,6 +465,9 @@ export function createMenu(ctl) {
   function modes() {
     return withSolo(MODES);
   }
+  function top() {
+    return [...modes(), GALLERY];
+  }
   function cycles() {
     return withSolo(CYCLES);
   }
@@ -426,19 +496,26 @@ export function createMenu(ctl) {
   // right half has the focused game's panel and, beneath it, start.  Each
   // item has its centre and row, for drawing and for moving between rows.
   function gameItems(games) {
-    const cols = Math.max(5, Math.ceil(games.length / 5));
-    const cw = Math.min(96, 460 / cols);
-    const items = [
+    const cells = gameCells(games, { x: GRID_X, y: 188, w: 460, cw: 96, row: 1 });
+    const rows = Math.max(0, ...cells.map(c => c.row));
+    return [
       { kind: 'all', label: 'SELECT ALL', x: GRID_X - 90, y: 128, row: 0 },
       { kind: 'none', label: 'CLEAR ALL', x: GRID_X + 90, y: 128, row: 0 },
+      ...cells,
+      { kind: 'start', label: 'START', x: PANEL.x + PANEL.w / 2, y: 578, row: rows + 1 },
     ];
-    const rows = Math.ceil(games.length / cols);
-    games.forEach((g, i) => {
-      const r = Math.floor(i / cols), c = i % cols;
-      items.push({ kind: 'game', key: g.key, name: g.name, x: GRID_X + (c - (cols - 1) / 2) * cw, y: 188 + r * 86, row: r + 1 });
-    });
-    items.push({ kind: 'start', label: 'START', x: PANEL.x + PANEL.w / 2, y: 578, row: rows + 1 });
-    return items;
+  }
+
+  // galleryItems lays out the gallery: every game, in the game select's
+  // grid, but across the whole board.
+  function galleryItems() {
+    return gameCells(ctl.catalog(), { x: W / 2, y: 160, w: 760, cw: 150, row: 0 });
+  }
+
+  // move moves the gallery's focus a step in direction a.
+  function move(items, a) {
+    const it = items[Math.min(m.focus.gallery, items.length - 1)];
+    m.focus.gallery = items.indexOf(step(items, it, a));
   }
 
   return {
@@ -498,24 +575,17 @@ function panel(ctx, g, on, img) {
   });
 }
 
-// wrap breaks str into lines no wider than w, set at size.
-function wrap(ctx, str, w, size) {
-  ctx.save();
-  ctx.font = `600 ${size}px ${FONT}`;
-  const lines = [];
-  let line = '';
-  for (const word of str.split(' ')) {
-    const next = line ? `${line} ${word}` : word;
-    if (line && ctx.measureText(next).width > w) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = next;
-    }
-  }
-  if (line) lines.push(line);
-  ctx.restore();
-  return lines;
+// gameCells lays games out in rows of at least five, as many as it takes
+// to make five rows at most, centred on x and running down from y, no
+// wider than w, and each column at most cw wide.  Each is an item for
+// step, with its centre and its row, counted from row.
+function gameCells(games, { x, y, w, cw, row }) {
+  const cols = Math.max(5, Math.ceil(games.length / 5));
+  const colW = Math.min(cw, w / cols);
+  return games.map((g, i) => {
+    const r = Math.floor(i / cols), c = i % cols;
+    return { kind: 'game', key: g.key, name: g.name, game: g, x: x + (c - (cols - 1) / 2) * colW, y: y + r * 86, row: row + r };
+  });
 }
 
 // endsWith is whether list ends with the items of tail.
@@ -563,8 +633,8 @@ function hint(ctx, str) {
 
 // list draws a column of items, each a label over a note, from y down,
 // with the focused one bracketed.  An item marked off is dimmed.
-function list(ctx, items, focus, y, t) {
-  const w = 460, h = 60, gap = 76;
+function list(ctx, items, focus, y, t, gap = 76) {
+  const w = 460, h = 60;
   items.forEach((it, i) => {
     const x = W / 2 - w / 2, top = y + i * gap;
     const focused = i === focus;
@@ -628,5 +698,108 @@ function brackets(ctx, x, y, w, h, color, t) {
   const l = x - pad, r = x + w + pad, tp = y - pad, b = y + h + pad;
   for (const [px, py, dx, dy] of [[l, tp, 1, 1], [r, tp, -1, 1], [l, b, 1, -1], [r, b, -1, -1]]) {
     stroke(ctx, [[px + dx * len, py], [px, py], [px, py + dy * len]], color, { width: 2.5, blur: 10 });
+  }
+}
+
+// galleryCell draws one game in the gallery: its icon, still, behind its
+// porthole, with its name beneath, and if it's out of play, dimmed, with a
+// sign hung on it.  The focused one is bracketed.
+function galleryCell(ctx, it, focused, t, mod) {
+  const r = 28, on = it.game.playable;
+  porthole(ctx, it.x, it.y, r, on, mod);
+  text(ctx, it.name.toUpperCase(), it.x, it.y + r + 15, { size: 11, color: on ? INK : MUTE, spacing: 1 });
+  if (!on) outOfOrder(ctx, it.x, it.y - r - 5, it.y + 14, tilt(it.key));
+  if (focused) brackets(ctx, it.x - 62, it.y - r - 8, 124, 2 * r + 30, PLAYER[0], t);
+}
+
+// tilt is how askew a game's sign hangs: a few degrees, one way or the
+// other, but always the same for the same game.
+function tilt(key) {
+  const h = [...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7);
+  return (h % 2 ? 1 : -1) * (0.04 + (h % 5) * 0.012);
+}
+
+// porthole draws a game's icon, still, behind a porthole of radius r
+// centred on (x, y), dimmed if it's out of play.
+function porthole(ctx, x, y, r, on, mod) {
+  const color = on ? INK : MUTE;
+  circle(ctx, x, y, r + 5, on ? MUTE : DIM, { width: 1.5, blur: 0 });
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = BG;
+  ctx.fill();
+  ctx.clip();
+  if (!on) ctx.globalAlpha = 0.35;
+  ctx.translate(x, y);
+  if (mod?.icon) mod.icon(ctx, r - 6, STILL, color);
+  else text(ctx, '?', 0, 0, { size: r, weight: 700, color });
+  ctx.restore();
+}
+
+// LEFT is the left column of a game's page, where it's described, and
+// SHOW the frame of its pictures, on the right, in the board's
+// proportions.
+const LEFT = { x: 40, w: 420 };
+const SHOW = { x: 500, y: 88, w: 430, h: Math.round(430 * AREA.h / AREA.w) };
+
+// page draws a game's page in the gallery: on the left, its name and what
+// it's after, how to play it and its controls, and something about the
+// original; on the right, frames of it being played, shown in turn, and a
+// diagram of its keys.  dt is how long, in ms, the page has been showing.
+function page(ctx, it, mod, frames, fallback, dt) {
+  const g = it.game, on = g.playable;
+  const { x, w } = LEFT;
+  porthole(ctx, x + 34, 124, 30, on, mod);
+  text(ctx, g.name.toUpperCase(), x + 92, g.original ? 110 : 124, { align: 'left', size: 26, weight: 700, color: on ? INK : MUTE, spacing: 4 });
+  const after = g.original ? wrap(ctx, `after ${g.original}`, w - 92, 14) : [];
+  after.forEach((line, i) => text(ctx, line, x + 92, 140 + i * 18, { align: 'left', size: 14, color: MUTE }));
+  if (!on) outOfOrder(ctx, x + 34, 124 - 35, 142, tilt(g.key), { w: 84 });
+
+  let y = 196 + Math.max(0, after.length - 1) * 18;
+  const section = (title, body, color = INK) => {
+    if (!body) return;
+    text(ctx, title, x, y, { align: 'left', size: 13, weight: 700, color: ACCENT, spacing: 3 });
+    y += 24;
+    for (const line of wrap(ctx, body, w, 14)) {
+      text(ctx, line, x, y, { align: 'left', size: 14, color });
+      y += 20;
+    }
+    y += 16;
+  };
+  section('HOW TO PLAY', g.howTo);
+  section('CONTROLS', g.controls, MUTE);
+  section('ABOUT THE ORIGINAL', g.about);
+
+  stroke(ctx, [[480, 96], [480, 590]], DIM, { width: 1, blur: 0 });
+  slides(ctx, frames.filter(Boolean), fallback, on, dt);
+  drawKeys(ctx, g.controls, SHOW.x, SHOW.y + SHOW.h + 50, SHOW.w);
+}
+
+// slides shows a game's frames in turn, each for SLIDE ms, fading from one
+// to the next, with a dot for each, the one showing lit.  With no frames,
+// it shows the fallback, if there is one.
+function slides(ctx, frames, fallback, on, dt) {
+  const { x, y, w, h } = SHOW;
+  ctx.fillStyle = BG;
+  ctx.fillRect(x, y, w, h);
+  const n = frames.length;
+  const k = Math.floor(dt / SLIDE), into = dt - k * SLIDE;
+  const draw = (img, alpha) => {
+    ctx.save();
+    ctx.globalAlpha = alpha * (on ? 1 : 0.45);
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  };
+  if (n) {
+    if (k > 0 && into < FADE) draw(frames[(k - 1) % n], 1);
+    draw(frames[k % n], k > 0 ? Math.min(1, into / FADE) : 1);
+  } else if (fallback) {
+    draw(fallback, 1);
+  }
+  box(ctx, x, y, w, h, on ? MUTE : DIM, { width: 1.5, blur: 0 });
+  for (let i = 0; i < n; i++) {
+    const lit = i === k % n;
+    circle(ctx, x + w / 2 + (i - (n - 1) / 2) * 16, y + h + 12, 3, lit ? ACCENT : DIM, { width: 1.5, blur: lit ? 6 : 0, fill: lit ? 1 : 0 });
   }
 }
