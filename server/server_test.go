@@ -205,26 +205,26 @@ func TestPing(t *testing.T) {
 	}
 }
 
-// TestSurvivalRun plays a survival run over the WebSocket, with no one at
+// TestSpinCycle plays a spin cycle over the WebSocket, with no one at
 // the controls, so that every game is lost: it should be over after three
 // rounds, of solo games only, with no machines left and nothing cleared.
-func TestSurvivalRun(t *testing.T) {
+func TestSpinCycle(t *testing.T) {
 	c := testServer(t)("")
 	await[helloMsg](c, "hello", nil)
-	c.send(clientMsg{Type: "start", Mode: "survival"})
+	c.send(clientMsg{Type: "start", Mode: spin})
 	seen := map[int]string{}
 	st := await(c, "state", func(s stateMsg) bool {
-		if s.Survival != nil && s.Game != "" {
+		if s.Cycle != nil && s.Game != "" {
 			seen[s.Round] = s.Game
 		}
 		return s.Phase == Over
 	})
-	if st.Survival == nil || st.Survival.Lives != 0 || st.Survival.Cleared != 0 || len(seen) != lives || st.Wall != nil {
-		t.Fatalf("run over with %+v, rounds %v", st.Survival, seen)
+	if st.Cycle == nil || st.Cycle.Lives != 0 || st.Cycle.Cleared != 0 || len(seen) != lives || st.Wall != nil {
+		t.Fatalf("run over with %+v, rounds %v", st.Cycle, seen)
 	}
 	for _, key := range seen {
 		if i := slices.IndexFunc(games.All, func(g game.Info) bool { return g.Key == key }); i < 0 || !games.All[i].Solo {
-			t.Errorf("survival played %s, which has no solo round", key)
+			t.Errorf("the cycle played %s, which has no solo round", key)
 		}
 	}
 }

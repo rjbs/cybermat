@@ -581,16 +581,16 @@ func solo(key string, ticks, winner, limit int) game.Info {
 	return info
 }
 
-// afterSurvival starts a survival run of the given games, against the CPU
+// afterSpin starts a spin cycle of the given games, against the CPU
 // or not, and plays it for rounds rounds of roundTicks ticks each, then
 // checks whether it started, the phase, the machines left and the games
 // cleared, and that every round played was of a game with a solo round.
-func afterSurvival(t *testing.T, name string, list []game.Info, vsCPU bool, rounds, roundTicks int, wantOK bool, wantPhase Phase, wantLives, wantCleared int) {
+func afterSpin(t *testing.T, name string, list []game.Info, vsCPU bool, rounds, roundTicks int, wantOK bool, wantPhase Phase, wantLives, wantCleared int) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := newSeries(list, rand.New(rand.NewPCG(1, 2)), vsCPU)
-		if ok := s.survive(); ok != wantOK {
-			t.Fatalf("survive %v, want %v", ok, wantOK)
+		if ok := s.startCycle(spin, nil); ok != wantOK {
+			t.Fatalf("started %v, want %v", ok, wantOK)
 		}
 		for range rounds * (introTicks + roundTicks + resultTicks) {
 			s.step()
@@ -605,19 +605,19 @@ func afterSurvival(t *testing.T, name string, list []game.Info, vsCPU bool, roun
 	})
 }
 
-func TestSurvival(t *testing.T) {
+func TestSpin(t *testing.T) {
 	won, lost := solo("won", 10, 0, 1000), solo("lost", 10, 1, 1000)
 	duel := stub("duel", 10, 0, 1000)
-	afterSurvival(t, "wins keep it going", []game.Info{won}, true, 5, 10, true, Intro, 3, 5)
-	afterSurvival(t, "a loss breaks a machine", []game.Info{lost}, true, 2, 10, true, Intro, 1, 0)
-	afterSurvival(t, "the third loss ends it", []game.Info{lost}, true, 3, 10, true, Over, 0, 0)
-	afterSurvival(t, "running out the clock loses", []game.Info{solo("slow", 0, 0, 30)}, true, 1, 30, true, Intro, 2, 0)
-	afterSurvival(t, "only games with a solo round", []game.Info{duel, won}, true, 4, 10, true, Intro, 3, 4)
-	afterSurvival(t, "none without them", []game.Info{duel}, true, 0, 0, false, Lobby, 0, 0)
-	afterSurvival(t, "not between two people", []game.Info{won}, false, 0, 0, false, Lobby, 0, 0)
+	afterSpin(t, "wins keep it going", []game.Info{won}, true, 5, 10, true, Intro, 3, 5)
+	afterSpin(t, "a loss breaks a machine", []game.Info{lost}, true, 2, 10, true, Intro, 1, 0)
+	afterSpin(t, "the third loss ends it", []game.Info{lost}, true, 3, 10, true, Over, 0, 0)
+	afterSpin(t, "running out the clock loses", []game.Info{solo("slow", 0, 0, 30)}, true, 1, 30, true, Intro, 2, 0)
+	afterSpin(t, "only games with a solo round", []game.Info{duel, won}, true, 4, 10, true, Intro, 3, 4)
+	afterSpin(t, "none without them", []game.Info{duel}, true, 0, 0, false, Lobby, 0, 0)
+	afterSpin(t, "not between two people", []game.Info{won}, false, 0, 0, false, Lobby, 0, 0)
 }
 
-// afterPause starts a survival run of a game that never ends, plays it
+// afterPause starts a spin cycle of a game that never ends, plays it
 // for ticks ticks, then sends each of the given messages in turn ("pause",
 // "resume" or "quit"), stepping between them, and checks which were
 // taken, whether it's paused, whether its view is shown, how far play's
@@ -626,7 +626,7 @@ func afterPause(t *testing.T, name string, ticks int, msgs []string, wantOK []bo
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		s := newSeries([]game.Info{solo("endless", 0, 0, 100000)}, rand.New(rand.NewPCG(1, 2)), true)
-		s.survive()
+		s.startCycle(spin, nil)
 		for range introTicks + ticks {
 			s.step()
 		}
@@ -656,4 +656,38 @@ func TestPause(t *testing.T) {
 	afterPause(t, "pausing twice is once", 10, []string{"pause", "pause"}, []bool{true, false}, true, false, 10, Play)
 	afterPause(t, "quitting from a pause", 10, []string{"pause", "quit"}, []bool{true, true}, false, false, 0, Lobby)
 	afterPause(t, "no quitting without a pause", 10, []string{"quit"}, []bool{false}, false, true, 40, Play)
+}
+
+// afterDelicate starts a delicate cycle of the given games, with the given
+// keys chosen, and plays it for rounds rounds of roundTicks ticks each,
+// then checks whether it started, the phase, the rounds played and games
+// cleared, and the game last played.
+func afterDelicate(t *testing.T, name string, list []game.Info, keys []string, rounds, roundTicks int, wantOK bool, wantPhase Phase, wantPlayed, wantCleared int, wantGame string) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries(list)
+		if ok := s.startCycle(delicate, keys); ok != wantOK {
+			t.Fatalf("started %v, want %v", ok, wantOK)
+		}
+		for range rounds * (introTicks + roundTicks + resultTicks) {
+			s.step()
+		}
+		game := ""
+		if s.info != nil {
+			game = s.info.Key
+		}
+		if s.phase != wantPhase || s.played != wantPlayed || s.cleared != wantCleared || s.lives != 0 || game != wantGame {
+			t.Errorf("phase %s, played %d, cleared %d, lives %d, game %q; want %s, %d, %d, 0, %q",
+				s.phase, s.played, s.cleared, s.lives, game, wantPhase, wantPlayed, wantCleared, wantGame)
+		}
+	})
+}
+
+func TestDelicate(t *testing.T) {
+	won, lost := solo("won", 10, 0, 1000), solo("lost", 10, 1, 1000)
+	afterDelicate(t, "losses don't end it", []game.Info{lost}, nil, 5, 10, true, Intro, 5, 0, "lost")
+	afterDelicate(t, "wins are cleared", []game.Info{won}, nil, 4, 10, true, Intro, 4, 4, "won")
+	afterDelicate(t, "no clock", []game.Info{solo("slow", 0, 0, 30)}, nil, 1, 3000, true, Play, 0, 0, "slow")
+	afterDelicate(t, "one game, chosen", []game.Info{won, lost}, []string{"lost"}, 3, 10, true, Intro, 3, 0, "lost")
+	afterDelicate(t, "chosen games need a solo round", []game.Info{stub("duel", 10, 0, 1000), won}, []string{"duel"}, 0, 0, false, Lobby, 0, 0, "")
 }

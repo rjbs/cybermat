@@ -15,7 +15,8 @@ type clientMsg struct {
 	Type  string       `json:"type"` // buttons, start, attract, lobby, pause, resume, ping
 	Held  game.Buttons `json:"held"`
 	Skill int          `json:"skill"`
-	// Mode is what a start begins: the machine wall, or "survival".
+	// Mode is what a start begins: the machine wall, or a solo cycle,
+	// "spin" or "delicate".
 	Mode string `json:"mode"`
 	// Games are the keys of the games to fill the wall from; none means all.
 	Games []string `json:"games"`
@@ -85,16 +86,20 @@ type stateMsg struct {
 	Cursor int       `json:"cursor"`
 	Chosen int       `json:"chosen"`
 	Line   []int     `json:"line,omitempty"`
-	// Survival is set during a survival run.
-	Survival *survivalState `json:"survival,omitempty"`
+	// Cycle is set during a solo cycle.
+	Cycle *cycleState `json:"cycle,omitempty"`
 }
 
-// survivalState is how a survival run stands: how many of the player's
-// machines still work, and how many games they've won.
-type survivalState struct {
-	Lives   int  `json:"lives"`
-	Cleared int  `json:"cleared"`
-	Paused  bool `json:"paused,omitempty"`
+// cycleState is how a solo cycle stands: which cycle it is, how many of
+// the player's machines still work (in a spin cycle), how many games
+// they've won and how many rounds they've finished, and whether it's
+// paused.
+type cycleState struct {
+	Mode    string `json:"mode"`
+	Lives   int    `json:"lives"`
+	Cleared int    `json:"cleared"`
+	Played  int    `json:"played"`
+	Paused  bool   `json:"paused,omitempty"`
 }
 
 // match connects a series to the players' connections, until a human in
@@ -189,8 +194,8 @@ func (m *match) handle(player int, msg clientMsg) {
 		m.series.buttons(player, msg.Held)
 	case "start":
 		ok := false
-		if msg.Mode == "survival" {
-			ok = m.series.survive()
+		if msg.Mode != "" {
+			ok = m.series.startCycle(msg.Mode, msg.Games)
 		} else {
 			ok = m.series.start(player, msg.Skill, msg.Games)
 		}

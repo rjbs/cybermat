@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"math/rand/v2"
 	"slices"
 
@@ -26,7 +27,14 @@ const (
 	introTicks  = game.TickHz * 5 / 2
 	resultTicks = game.TickHz * 4  // the first 1.6 s show the game ending, before the card
 	demoTicks   = game.TickHz * 20 // the longest a demo round may run
-	lives       = 3                // a survival run's machines
+	lives       = 3                // a spin cycle's machines
+
+	// The solo cycles.  A spin cycle gives the player three machines and
+	// every round its clock; each game lost breaks a machine, and when
+	// the last breaks it's over.  A delicate cycle has no clock and no
+	// machines, and goes on until the player quits.
+	spin     = "spin"
+	delicate = "delicate"
 )
 
 // lines are the wall's rows, columns and diagonals, by machine index,
@@ -52,9 +60,8 @@ type machine struct {
 // machines.
 //
 // It also runs attract-mode demos, which skip the wall: round after round
-// of random games, CPU against CPU.  And it runs survival: one player and
-// three machines of their own, playing solo games one after another until
-// all three machines are broken.
+// of random games, CPU against CPU.  And it runs the solo cycles, spin
+// and delicate: one player, playing solo games one after another.
 //
 // It knows nothing of connections; a match feeds it buttons and ticks,
 // and sends out what it reports.
@@ -66,12 +73,13 @@ type series struct {
 	// demo is set while the series is an attract-mode demo: the CPU plays
 	// both seats, round after round, for no score, until asked to stop.
 	demo bool
-	// survival is set while the series is a survival run.  Lives is how
-	// many of the player's machines still work, and cleared how many
-	// games they've won.
-	survival       bool
-	lives, cleared int
-	// paused is set while a survival run is paused: nothing moves, and
+	// cycle is spin or delicate during a solo cycle, and empty otherwise.
+	// Lives is how many of the player's machines still work, in a spin
+	// cycle; cleared is how many games they've won, and played how many
+	// rounds they've finished.
+	cycle                  string
+	lives, cleared, played int
+	// paused is set while a solo cycle is paused: nothing moves, and
 	// the game isn't shown, so a pause can't be used to study it.
 	paused bool
 	// cpuName is what the CPU goes by against a person, and demoNames what
@@ -158,7 +166,7 @@ func (s *series) start(p, skill int, keys []string) bool {
 
 func (s *series) reset() {
 	s.wins, s.round, s.bag, s.line, s.chosen = [2]int{}, 0, nil, nil, -1
-	s.survival, s.lives, s.cleared, s.paused = false, 0, 0, false
+	s.cycle, s.lives, s.cleared, s.played, s.paused = "", 0, 0, 0, false
 	s.wall = [machines]machine{}
 }
 
@@ -176,16 +184,31 @@ func (s *series) attract() bool {
 	return true
 }
 
-// survive begins a survival run, if the series is waiting for a start and
-// the other seat is the CPU's, and says whether it did.  Solo games come
-// up at random, one after another; each won counts as cleared, and each
-// lost breaks one of the player's machines, until none is left.
-func (s *series) survive() bool {
-	if !s.vsCPU || len(s.solos()) == 0 || (s.phase != Lobby && s.phase != Over) {
+// startCycle begins a solo cycle, spin or delicate, of the games with the
+// given keys that have a solo round (or of every such game, given none), if
+// the series is waiting for a start and the other seat is the CPU's, and
+// says whether it did.  Games come up at random, one after another.
+func (s *series) startCycle(mode string, keys []string) bool {
+	if mode != spin && mode != delicate || !s.vsCPU || (s.phase != Lobby && s.phase != Over) {
+		return false
+	}
+	var set []game.Info
+	for _, k := range keys {
+		if info, ok := s.byKey(k); ok && info.Solo {
+			set = append(set, info)
+		}
+	}
+	if len(keys) == 0 {
+		set = s.solos()
+	}
+	if len(set) == 0 {
 		return false
 	}
 	s.reset()
-	s.survival, s.lives = true, lives
+	s.set, s.cycle = set, mode
+	if mode == spin {
+		s.lives = lives
+	}
 	s.nextRound(s.draw())
 	return true
 }
@@ -201,11 +224,11 @@ func (s *series) solos() []game.Info {
 	return out
 }
 
-// pause pauses a survival run, or resumes it, and says whether it did.
-// Only a run being played can be paused; anything pressed while paused is
+// pause pauses a solo cycle, or resumes it, and says whether it did.
+// Only a cycle being played can be paused; anything pressed while paused is
 // forgotten on resuming.
 func (s *series) pause(on bool) bool {
-	if !s.survival || s.phase == Lobby || s.phase == Over || s.paused == on {
+	if s.cycle == "" || s.phase == Lobby || s.phase == Over || s.paused == on {
 		return false
 	}
 	s.paused = on
@@ -213,8 +236,8 @@ func (s *series) pause(on bool) bool {
 	return true
 }
 
-// lobby ends a demo, leaves a decided series, or quits a paused survival
-// run, going back to waiting for a start, and says whether it did.  A
+// lobby ends a demo, leaves a decided series, or quits a paused solo
+// cycle, going back to waiting for a start, and says whether it did.  A
 // series still being played stays where it is.
 func (s *series) lobby() bool {
 	if !s.demo && s.phase != Over && !s.paused {
@@ -233,6 +256,9 @@ func (s *series) limit() int {
 	if s.demo {
 		return min(s.info.Limit, demoTicks)
 	}
+	if s.cycle == delicate {
+		return math.MaxInt
+	}
 	return s.info.Limit
 }
 
@@ -250,9 +276,6 @@ func (s *series) byKey(key string) (game.Info, bool) {
 func (s *series) pool() []game.Info {
 	if s.demo {
 		return s.demos
-	}
-	if s.survival {
-		return s.solos()
 	}
 	if len(s.set) > 0 {
 		return s.set
@@ -289,14 +312,14 @@ func (s *series) behind() int {
 func (s *series) nextRound(info game.Info) {
 	seed := s.rng.Uint64()
 	s.info = &info
-	s.g = info.New(seed, game.Options{Behind: s.behind(), Solo: s.survival})
+	s.g = info.New(seed, game.Options{Behind: s.behind(), Solo: s.cycle != "", Untimed: s.cycle == delicate})
 	s.cpus = [2]game.CPU{}
 	switch {
 	case s.demo:
 		for p := range s.cpus {
 			s.cpus[p] = info.CPU(s.g, p, game.Normal, seed^uint64(p+1)*0x5851f42d4c957f2d)
 		}
-	case s.vsCPU && !s.survival:
+	case s.vsCPU && s.cycle == "":
 		s.cpus[1] = info.CPU(s.g, 1, s.skill, seed^0x5851f42d4c957f2d)
 	}
 	s.round++
@@ -519,10 +542,13 @@ func (s *series) play() {
 	}
 	s.winner = r.Winner
 	switch {
-	case s.survival && r.Winner == 0:
-		s.cleared++
-	case s.survival:
-		s.lives--
+	case s.cycle != "":
+		s.played++
+		if r.Winner == 0 {
+			s.cleared++
+		} else if s.cycle == spin {
+			s.lives--
+		}
 	case r.Winner >= 0 && !s.demo:
 		s.wins[r.Winner]++
 		s.wall[s.chosen].Owner = r.Winner
@@ -538,8 +564,8 @@ func (s *series) afterRound() {
 		s.nextRound(s.draw())
 		return
 	}
-	if s.survival {
-		if s.lives == 0 {
+	if s.cycle != "" {
+		if s.cycle == spin && s.lives == 0 {
 			s.setPhase(Over)
 			return
 		}
@@ -596,10 +622,10 @@ func (s *series) state() stateMsg {
 	if s.demo {
 		st.Names = s.demoNames
 	}
-	if s.survival {
-		st.Survival = &survivalState{Lives: s.lives, Cleared: s.cleared, Paused: s.paused}
+	if s.cycle != "" {
+		st.Cycle = &cycleState{Mode: s.cycle, Lives: s.lives, Cleared: s.cleared, Played: s.played, Paused: s.paused}
 	}
-	if !s.demo && !s.survival && s.phase != Lobby {
+	if !s.demo && s.cycle == "" && s.phase != Lobby {
 		st.Wall = slices.Clone(s.wall[:])
 		st.Picker, st.Cursor, st.Chosen, st.Line = s.picker, s.cursor, s.chosen, s.line
 		if s.phase == Pick {
@@ -608,6 +634,9 @@ func (s *series) state() stateMsg {
 	}
 	if s.info != nil && s.phase != Lobby && s.phase != Pick {
 		st.Game, st.Limit, st.View = s.info.Key, s.limit(), s.g.View()
+		if s.cycle == delicate {
+			st.Limit = 0
+		}
 		if s.paused {
 			st.View = nil
 		}
