@@ -99,6 +99,7 @@ const (
 	Destroyed = "destroyed" // Player was destroyed; an explosion goes at X, Y
 	Landed    = "landed"    // Player came safely to rest
 	Cleared   = "cleared"   // Player cleared something away, such as lines
+	Denied    = "denied"    // Player tried what can't be done, as firing an empty gun
 	Note      = "note"      // a tone at Pitch for Ticks, as from a pad played
 )
 
