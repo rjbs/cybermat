@@ -507,3 +507,89 @@ func TestRounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.05)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.05)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.55, 0)
+}
+
+// alone is a quiet game with player 0 painting alone, as given, with
+// lives left.
+func alone(p0 Player, lives int) *Game {
+	g := quiet(p0, away)
+	g.goSolo()
+	g.Lives = lives
+	return g
+}
+
+// spends has player 0, alone with lives left on {3, 1}, go out by way of
+// a fall or a catch, and then run for ticks.  It should then have
+// wantLives left, be in play or not, and the round be as wanted.
+func spends(t *testing.T, name, how string, lives, ticks, wantLives int, wantHere bool, want game.Result) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		c := Cell{3, 1}
+		g := alone(stand(c), lives)
+		switch how {
+		case "fall":
+			g.fall(0, c)
+		case "catch":
+			g.Hazards = []Hazard{{Kind: Chaser, Cell: c, From: c, Rest: never, Prey: 0}}
+		}
+		for range ticks {
+			g.Step([2]game.Input{})
+		}
+		if g.Lives != wantLives || g.Players[0].Here() != wantHere || g.Result() != want {
+			t.Errorf("lives %d in play %v result %+v, want %d %v %+v", g.Lives, g.Players[0].Here(), g.Result(), wantLives, wantHere, want)
+		}
+	})
+}
+
+func TestSoloLives(t *testing.T) {
+	spends(t, "a fall costs a life", "fall", 3, 1, 2, false, game.Ongoing)
+	spends(t, "and play goes on", "fall", 3, RespawnTicks, 2, true, game.Ongoing)
+	spends(t, "so does being caught", "catch", 3, RespawnTicks+1, 2, true, game.Ongoing)
+	spends(t, "the last life lost is the round lost", "fall", 1, RespawnTicks, 0, false, game.Beaten)
+	spends(t, "however it went", "catch", 1, RespawnTicks+1, 0, false, game.Beaten)
+	spends(t, "but not until it would have come back", "fall", 1, RespawnTicks-2, 0, false, game.Ongoing)
+}
+
+// soloEnds has player 0, alone with the cubes coloured as given, hop from
+// {4, 1} onto {3, 1}, starting at tick.  The round should then be as
+// wanted.
+func soloEnds(t *testing.T, name, cubes string, tick int, want game.Result) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := alone(stand(Cell{4, 1}), Lives)
+		paintCubes(g, cubes)
+		g.Tick = tick
+		g.Step([2]game.Input{press(UpRight.Button()), {}})
+		for range HopTicks - 1 {
+			g.Step([2]game.Input{})
+		}
+		if got := g.Result(); got != want {
+			t.Errorf("result %+v, want %+v", got, want)
+		}
+	})
+}
+
+func TestSoloResult(t *testing.T) {
+	last := all('0', map[Cell]byte{{3, 1}: '.'})
+	short := all('0', map[Cell]byte{{3, 1}: '.', {6, 6}: '.'})
+	soloEnds(t, "painting every cube wins", last, 0, game.Win(0))
+	soloEnds(t, "even at the whistle", last, Duration-HopTicks, game.Win(0))
+	soloEnds(t, "one short is still going", short, 0, game.Ongoing)
+	soloEnds(t, "and at the whistle, lost", short, Duration-HopTicks, game.Beaten)
+}
+
+// TestSoloSeat checks that a solo round leaves seat 1 out: its corner
+// blank, and itself out of play and unmoved however it's driven.
+func TestSoloSeat(t *testing.T) {
+	g := Info.New(1, game.Options{Behind: -1, Solo: true}).(*Game)
+	before := g.Players[1]
+	for range 3 * HopTicks {
+		g.Step([2]game.Input{{}, press(UpLeft.Button())})
+	}
+	if g.Color(Start(1)) != -1 || g.Count[1] != 0 || g.Players[1].Here() || g.Players[1] != before {
+		t.Errorf("seat 1 %+v, corner %d, count %d", g.Players[1], g.Color(Start(1)), g.Count[1])
+	}
+}

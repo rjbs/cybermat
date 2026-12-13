@@ -3,7 +3,7 @@
 // takes come from the round's setup; the view says what colour each cube
 // is and where everyone is now.
 
-import { PLAYER, INK, DIM, MUTE, ACCENT, BG, stroke, circle, text } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, ACCENT, BG, stroke, circle, text, heart } from '../style.js';
 
 // The reverter's colour: a cold acid green, belonging to no one.
 const ERASE = '#9dff8a';
@@ -32,7 +32,8 @@ export function draw(ctx, v, f) {
   const depth = (cell, from, hop, ticks, away) => away ? Infinity : pos(hop > 0 && hop * 2 < ticks ? from : cell)[1];
   const things = [
     ...v.hazards.map(h => [depth(h.cell, h.from, h.hop, s.hazardHop, h.fall > 0), () => hazard(ctx, h, s, pos, v, f)]),
-    ...v.players.map((r, p) => [depth(r.cell, r.from, r.hop, s.hopTicks, r.fall > 0 || r.ride > 0), () => drone(ctx, r, p, s, pos, v, f)]),
+    ...v.players.slice(0, v.solo ? 1 : 2)
+      .map((r, p) => [depth(r.cell, r.from, r.hop, s.hopTicks, r.fall > 0 || r.ride > 0), () => drone(ctx, r, p, s, pos, v, f)]),
   ];
   things.sort((x, y) => x[0] - y[0]);
   for (const [, draw] of things) draw();
@@ -42,8 +43,18 @@ export function draw(ctx, v, f) {
 }
 
 // score is each player's count of cubes, large in its own top corner, and
-// a tag on whoever would win if time ran out now.
+// a tag on whoever would win if time ran out now.  Alone, it's player 0's
+// count out of every cube, with its lives under it.
 function score(ctx, v, f, s) {
+  if (v.solo) {
+    const n = s.rows * (s.rows + 1) / 2;
+    text(ctx, `${v.count[0]}`, 120, 70, { size: 54, weight: 700, color: PLAYER[0], blur: 8 });
+    text(ctx, `CUBES · OF ${n}`, 120, 112, { size: 11, color: MUTE, spacing: 3 });
+    for (let i = 0; i < s.lives; i++) {
+      heart(ctx, 120 + (i - (s.lives - 1) / 2) * 30, 140, 10, PLAYER[0], { lost: i >= v.lives });
+    }
+    return;
+  }
   const level = v.count[0] === v.count[1];
   for (let p = 0; p < 2; p++) {
     const x = p === 0 ? 120 : 840;

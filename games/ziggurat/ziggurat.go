@@ -18,6 +18,11 @@
 // After thirty seconds, more cubes wins, and between equal counts, the
 // player who reached that count first.  Owning all twenty-eight wins at
 // once.
+//
+// Alone, a player must paint all twenty-eight before the clock runs out,
+// with the reverter wiping them behind it and the chaser after no one
+// else.  Falling off or being caught costs one of Lives lives, and losing
+// the last loses the round.
 package ziggurat
 
 import (
@@ -81,6 +86,10 @@ const (
 
 	Duration = 30 * game.TickHz
 	Limit    = Duration
+
+	// Lives is how many falls and catches a player alone can take; losing
+	// the last loses the round.
+	Lives = 3
 )
 
 var Info = game.Info{
@@ -89,7 +98,14 @@ var Info = game.Info{
 	Goal:     "Paint!",
 	Controls: "two arrows hop: ↓+← down-left, ↑+→ up-right · hold one, tap the other",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		if opt.Solo {
+			g.goSolo()
+		}
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -252,6 +268,9 @@ type Game struct {
 	ids                               int
 	result                            game.Result
 	events                            []game.Event
+	// solo is set when player 0 paints alone, with Lives left to lose.
+	solo  bool
+	Lives int
 }
 
 func New(seed uint64) *Game {
@@ -273,6 +292,14 @@ func New(seed uint64) *Game {
 	return g
 }
 
+// goSolo readies a solo round: player 1 is benched off the pyramid, out
+// of play for good, and its corner left blank.
+func (g *Game) goSolo() {
+	g.solo, g.Lives = true, Lives
+	g.recolor(Start(1).Index(), -1)
+	g.Players[1] = Player{Cell: Cell{-9, 0}, From: Cell{-9, 0}, Down: 1, queued: None}
+}
+
 // Color is whose colour cell c's top is, or -1 if it's blank.
 func (g *Game) Color(c Cell) int { return g.Cubes[c.Index()] }
 
@@ -290,6 +317,9 @@ func (g *Game) Step(in [2]game.Input) {
 
 	var landed [2]bool
 	for p := range g.Players {
+		if g.solo && p == 1 {
+			continue
+		}
 		landed[p] = g.move(p, in[p])
 	}
 	r0, r1 := &g.Players[0], &g.Players[1]
@@ -320,6 +350,15 @@ func (g *Game) Step(in [2]game.Input) {
 	g.Hazards = kept
 	g.touch()
 
+	if g.solo {
+		switch {
+		case g.Count[0] == N:
+			g.result = game.Win(0)
+		case g.Tick >= Duration:
+			g.result = game.Beaten
+		}
+		return
+	}
 	switch {
 	case g.Count[0] == N:
 		g.result = game.Win(0)
@@ -415,6 +454,10 @@ func (g *Game) out(p int) {
 		r.Down--
 		return
 	}
+	if g.solo && g.Lives == 0 {
+		g.result = game.Beaten
+		return
+	}
 	near, far := Cell{1, 0}, Cell{1, 1}
 	if p == 1 {
 		near, far = far, near
@@ -494,6 +537,15 @@ func (g *Game) land(p int) {
 func (g *Game) fall(p int, from Cell) {
 	r := &g.Players[p]
 	*r = Player{Cell: r.Cell, From: from, Down: RespawnTicks, Fall: 1, queued: None}
+	g.lose()
+}
+
+// lose spends one of a solo player's lives; the round is lost once it's
+// out of play with none left.
+func (g *Game) lose() {
+	if g.solo {
+		g.Lives--
+	}
 }
 
 // lure turns the chaser, if it was after player p, toward the launch cube
@@ -761,6 +813,7 @@ func (g *Game) meet(h *Hazard) bool {
 		case Chaser:
 			*r = Player{Cell: r.At(), From: r.At(), Down: RespawnTicks, queued: None}
 			g.event(game.Destroyed, p, x, y)
+			g.lose()
 		case Revert:
 			g.event(game.Cleared, p, x, y)
 		}
@@ -801,10 +854,11 @@ type setup struct {
 	Fall         [3]float64 `json:"fall"` // pop, vx, gravity
 	Duration     int        `json:"duration"`
 	TakeHops     int        `json:"takeHops"`
+	Lives        int        `json:"lives,omitempty"` // a solo player's, at the start
 }
 
 func (g *Game) Setup() any {
-	return setup{
+	s := setup{
 		Rows: Rows, OX: OX, OY: OY, A: A, B: B, Side: Side,
 		Discs: Discs, Starts: [2]Cell{Start(0), Start(1)},
 		HopTicks: HopTicks, HazardHop: HazardHop, RideTicks: RideTicks,
@@ -813,6 +867,10 @@ func (g *Game) Setup() any {
 		Fall:     [3]float64{FallPop, FallVX, FallG},
 		Duration: Duration, TakeHops: TakeHops,
 	}
+	if g.solo {
+		s.Lives = Lives
+	}
+	return s
 }
 
 type view struct {
@@ -824,6 +882,9 @@ type view struct {
 	Count   [2]int    `json:"count"`
 	Leader  int       `json:"leader"`
 	Clock   [2]int    `json:"clock"`
+	// Solo is set when player 0 paints alone, with Lives left.
+	Solo  bool `json:"solo,omitempty"`
+	Lives int  `json:"lives,omitempty"`
 }
 
 func (g *Game) View() any {
@@ -836,5 +897,6 @@ func (g *Game) View() any {
 		Hazards: append([]Hazard{}, g.Hazards...),
 		Discs:   g.Discs, Count: g.Count, Leader: g.Leader(),
 		Clock: [2]int{g.Tick, Duration},
+		Solo:  g.solo, Lives: g.Lives,
 	}
 }
