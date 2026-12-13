@@ -15,6 +15,8 @@ type clientMsg struct {
 	Type  string       `json:"type"` // buttons, start, attract, lobby, ping
 	Held  game.Buttons `json:"held"`
 	Skill int          `json:"skill"`
+	// Mode is what a start begins: the machine wall, or "survival".
+	Mode string `json:"mode"`
 	// Games are the keys of the games to fill the wall from; none means all.
 	Games []string `json:"games"`
 	// T is the client's clock when it sent a ping, echoed in the pong.
@@ -83,6 +85,15 @@ type stateMsg struct {
 	Cursor int       `json:"cursor"`
 	Chosen int       `json:"chosen"`
 	Line   []int     `json:"line,omitempty"`
+	// Survival is set during a survival run.
+	Survival *survivalState `json:"survival,omitempty"`
+}
+
+// survivalState is how a survival run stands: how many of the player's
+// machines still work, and how many games they've won.
+type survivalState struct {
+	Lives   int `json:"lives"`
+	Cleared int `json:"cleared"`
 }
 
 // match connects a series to the players' connections, until a human in
@@ -176,7 +187,13 @@ func (m *match) handle(player int, msg clientMsg) {
 	case "buttons":
 		m.series.buttons(player, msg.Held)
 	case "start":
-		if m.series.start(player, msg.Skill, msg.Games) {
+		ok := false
+		if msg.Mode == "survival" {
+			ok = m.series.survive()
+		} else {
+			ok = m.series.start(player, msg.Skill, msg.Games)
+		}
+		if ok {
 			m.broadcast()
 		}
 	case "attract":

@@ -26,6 +26,7 @@ const (
 	introTicks  = game.TickHz * 5 / 2
 	resultTicks = game.TickHz * 4  // the first 1.6 s show the game ending, before the card
 	demoTicks   = game.TickHz * 20 // the longest a demo round may run
+	lives       = 3                // a survival run's machines
 )
 
 // lines are the wall's rows, columns and diagonals, by machine index,
@@ -51,7 +52,9 @@ type machine struct {
 // machines.
 //
 // It also runs attract-mode demos, which skip the wall: round after round
-// of random games, CPU against CPU.
+// of random games, CPU against CPU.  And it runs survival: one player and
+// three machines of their own, playing solo games one after another until
+// all three machines are broken.
 //
 // It knows nothing of connections; a match feeds it buttons and ticks,
 // and sends out what it reports.
@@ -63,6 +66,11 @@ type series struct {
 	// demo is set while the series is an attract-mode demo: the CPU plays
 	// both seats, round after round, for no score, until asked to stop.
 	demo bool
+	// survival is set while the series is a survival run.  Lives is how
+	// many of the player's machines still work, and cleared how many
+	// games they've won.
+	survival       bool
+	lives, cleared int
 	// cpuName is what the CPU goes by against a person, and demoNames what
 	// the two CPUs of the current demo go by.
 	cpuName   string
@@ -147,6 +155,7 @@ func (s *series) start(p, skill int, keys []string) bool {
 
 func (s *series) reset() {
 	s.wins, s.round, s.bag, s.line, s.chosen = [2]int{}, 0, nil, nil, -1
+	s.survival, s.lives, s.cleared = false, 0, 0
 	s.wall = [machines]machine{}
 }
 
@@ -162,6 +171,31 @@ func (s *series) attract() bool {
 	s.reset()
 	s.nextRound(s.draw())
 	return true
+}
+
+// survive begins a survival run, if the series is waiting for a start and
+// the other seat is the CPU's, and says whether it did.  Solo games come
+// up at random, one after another; each won counts as cleared, and each
+// lost breaks one of the player's machines, until none is left.
+func (s *series) survive() bool {
+	if !s.vsCPU || len(s.solos()) == 0 || (s.phase != Lobby && s.phase != Over) {
+		return false
+	}
+	s.reset()
+	s.survival, s.lives = true, lives
+	s.nextRound(s.draw())
+	return true
+}
+
+// solos is the games that have a solo round.
+func (s *series) solos() []game.Info {
+	var out []game.Info
+	for _, g := range s.games {
+		if g.Solo {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // lobby ends a demo, or leaves a decided series, going back to waiting
@@ -202,6 +236,9 @@ func (s *series) pool() []game.Info {
 	if s.demo {
 		return s.demos
 	}
+	if s.survival {
+		return s.solos()
+	}
 	if len(s.set) > 0 {
 		return s.set
 	}
@@ -237,14 +274,14 @@ func (s *series) behind() int {
 func (s *series) nextRound(info game.Info) {
 	seed := s.rng.Uint64()
 	s.info = &info
-	s.g = info.New(seed, game.Options{Behind: s.behind()})
+	s.g = info.New(seed, game.Options{Behind: s.behind(), Solo: s.survival})
 	s.cpus = [2]game.CPU{}
 	switch {
 	case s.demo:
 		for p := range s.cpus {
 			s.cpus[p] = info.CPU(s.g, p, game.Normal, seed^uint64(p+1)*0x5851f42d4c957f2d)
 		}
-	case s.vsCPU:
+	case s.vsCPU && !s.survival:
 		s.cpus[1] = info.CPU(s.g, 1, s.skill, seed^0x5851f42d4c957f2d)
 	}
 	s.round++
@@ -463,7 +500,12 @@ func (s *series) play() {
 		return
 	}
 	s.winner = r.Winner
-	if r.Winner >= 0 && !s.demo {
+	switch {
+	case s.survival && r.Winner == 0:
+		s.cleared++
+	case s.survival:
+		s.lives--
+	case r.Winner >= 0 && !s.demo:
 		s.wins[r.Winner]++
 		s.wall[s.chosen].Owner = r.Winner
 	}
@@ -475,6 +517,14 @@ func (s *series) play() {
 // after a tie the same player picks again.
 func (s *series) afterRound() {
 	if s.demo {
+		s.nextRound(s.draw())
+		return
+	}
+	if s.survival {
+		if s.lives == 0 {
+			s.setPhase(Over)
+			return
+		}
 		s.nextRound(s.draw())
 		return
 	}
@@ -528,7 +578,10 @@ func (s *series) state() stateMsg {
 	if s.demo {
 		st.Names = s.demoNames
 	}
-	if !s.demo && s.phase != Lobby {
+	if s.survival {
+		st.Survival = &survivalState{Lives: s.lives, Cleared: s.cleared}
+	}
+	if !s.demo && !s.survival && s.phase != Lobby {
 		st.Wall = slices.Clone(s.wall[:])
 		st.Picker, st.Cursor, st.Chosen, st.Line = s.picker, s.cursor, s.chosen, s.line
 		if s.phase == Pick {

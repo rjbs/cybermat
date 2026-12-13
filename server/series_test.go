@@ -572,3 +572,47 @@ func TestNames(t *testing.T) {
 	checkNames(t, "a demo", true, true, true, 2)
 	checkNames(t, "between people", false, false, false, 0)
 }
+
+// solo makes a stub game with a solo round, which ends after ticks ticks
+// with winner, or never, if ticks is zero.
+func solo(key string, ticks, winner, limit int) game.Info {
+	info := stub(key, ticks, winner, limit)
+	info.Solo = true
+	return info
+}
+
+// afterSurvival starts a survival run of the given games, against the CPU
+// or not, and plays it for rounds rounds of roundTicks ticks each, then
+// checks whether it started, the phase, the machines left and the games
+// cleared, and that every round played was of a game with a solo round.
+func afterSurvival(t *testing.T, name string, list []game.Info, vsCPU bool, rounds, roundTicks int, wantOK bool, wantPhase Phase, wantLives, wantCleared int) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := newSeries(list, rand.New(rand.NewPCG(1, 2)), vsCPU)
+		if ok := s.survive(); ok != wantOK {
+			t.Fatalf("survive %v, want %v", ok, wantOK)
+		}
+		for range rounds * (introTicks + roundTicks + resultTicks) {
+			s.step()
+			if s.info != nil && !s.info.Solo {
+				t.Fatalf("round %d is %s, which has no solo round", s.round, s.info.Key)
+			}
+		}
+		if s.phase != wantPhase || s.lives != wantLives || s.cleared != wantCleared {
+			t.Errorf("phase %s, lives %d, cleared %d; want %s, %d, %d",
+				s.phase, s.lives, s.cleared, wantPhase, wantLives, wantCleared)
+		}
+	})
+}
+
+func TestSurvival(t *testing.T) {
+	won, lost := solo("won", 10, 0, 1000), solo("lost", 10, 1, 1000)
+	duel := stub("duel", 10, 0, 1000)
+	afterSurvival(t, "wins keep it going", []game.Info{won}, true, 5, 10, true, Intro, 3, 5)
+	afterSurvival(t, "a loss breaks a machine", []game.Info{lost}, true, 2, 10, true, Intro, 1, 0)
+	afterSurvival(t, "the third loss ends it", []game.Info{lost}, true, 3, 10, true, Over, 0, 0)
+	afterSurvival(t, "running out the clock loses", []game.Info{solo("slow", 0, 0, 30)}, true, 1, 30, true, Intro, 2, 0)
+	afterSurvival(t, "only games with a solo round", []game.Info{duel, won}, true, 4, 10, true, Intro, 3, 4)
+	afterSurvival(t, "none without them", []game.Info{duel}, true, 0, 0, false, Lobby, 0, 0)
+	afterSurvival(t, "not between two people", []game.Info{won}, false, 0, 0, false, Lobby, 0, 0)
+}
