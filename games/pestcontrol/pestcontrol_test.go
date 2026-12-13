@@ -417,3 +417,66 @@ func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.1)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.1)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.45, 0)
+}
+
+// soloAt starts a solo round with lives left, kicks to go and the clock
+// at tick, then steps once with player 0 standing at r, a pest pe beside
+// it and nobody at the controls.  Lives left and the result should then
+// be as wanted.
+func soloAt(t *testing.T, name string, lives, kicked, tick int, r Player, pe Pest, wantLives int, want game.Result) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := Info.New(1, game.Options{Behind: -1, Solo: true}).(*Game)
+		g.Players[0], g.Pests, g.Next = r, []Pest{pe}, never
+		g.Lives, g.Score[0], g.Tick = lives, kicked, tick-1
+		g.Step([2]game.Input{})
+		if g.Lives != wantLives || g.Result() != want {
+			t.Errorf("lives %d result %+v, want %d %+v", g.Lives, g.Result(), wantLives, want)
+		}
+	})
+}
+
+func TestSoloRules(t *testing.T) {
+	at := Player{X: 485, Y: 540, Face: 1, On: Floor}
+	upright := Pest{Kind: Crawler, X: 500, Y: 540, Face: -1, On: Floor}
+	flipped := upright
+	flipped.Flip = 100
+	far := upright
+	far.X = 800
+
+	soloAt(t, "a pest costs a life", SoloLives, 0, 100, at, upright, SoloLives-1, game.Ongoing)
+	soloAt(t, "the last life lost is beaten", 1, 0, 100, at, upright, 0, game.Beaten)
+	soloAt(t, "a kick short of the mark", SoloLives, 0, 100, at, flipped, SoloLives, game.Ongoing)
+	soloAt(t, "the last kick wins", SoloLives, SoloKicks-1, 100, at, flipped, SoloLives, game.Win(0))
+	soloAt(t, "a lead is not enough", SoloLives, 1, LeadWins, at, far, SoloLives, game.Ongoing)
+	soloAt(t, "the clock runs out", SoloLives, SoloKicks-1, Limit, at, far, SoloLives, game.Beaten)
+}
+
+// emptySeat has player 0 strike the lowest left ledge from below in a
+// solo round, with an upright pest and a flipped one where the empty
+// seat's player stands, above the strike.  The empty seat should be left
+// alone: not stunned, not downed and kicking nothing.
+func emptySeat(t *testing.T, name string, them Player) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		g := Info.New(1, game.Options{Behind: -1, Solo: true}).(*Game)
+		g.Players = [2]Player{{X: 200, Y: 466.5, VY: -1, Face: 1, On: -1}, them}
+		g.Pests = []Pest{
+			{Kind: Crawler, X: them.X, Y: them.Y, Face: 1, On: them.On},
+			{Kind: Crawler, X: them.X, Y: them.Y, Face: 1, On: them.On, Flip: 100},
+		}
+		g.Next = never
+		g.Step([2]game.Input{{}, {Held: game.Right}})
+		if got := g.Players[1]; got != them || g.Score[1] != 0 {
+			t.Errorf("empty seat %s score %d, want %s untouched", show(got), g.Score[1], show(them))
+		}
+	})
+}
+
+func TestSoloEmptySeat(t *testing.T) {
+	emptySeat(t, "over a bump", Player{X: 200, Y: 420, Face: -1, On: 1})
+	emptySeat(t, "on the floor", Player{X: 700, Y: 540, Face: -1, On: Floor})
+}

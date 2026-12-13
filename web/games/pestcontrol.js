@@ -2,7 +2,7 @@
 // ledges, the pulse block, the ducts, the spawn points and every size and
 // duration come from the round's setup.
 
-import { PLAYER, INK, DIM, MUTE, ACCENT, BG, stroke, box, circle, text } from '../style.js';
+import { PLAYER, INK, DIM, MUTE, ACCENT, BG, stroke, box, circle, text, heart } from '../style.js';
 
 // A pest's colour says how many times it has righted itself: amber, then
 // ember, then acid.
@@ -14,22 +14,33 @@ const LEVELS = [ACCENT, '#ff7a3d', '#d7ff5c'];
 const PEST_RIG = 28;
 const PLAYER_RIG = 22;
 
+// A solo round has player 0 alone: the other seat's exterminator, its pad
+// and its score are never drawn, and player 0's lives are shown instead.
 export function draw(ctx, v, f) {
   const s = f.setup;
+  const seats = s.solo ? 1 : 2;
   ctx.save();
   if (v.pulse > 0) {
     const k = v.pulse / s.pulseTicks;
     ctx.translate(Math.sin(f.t / 17) * 4 * k, Math.cos(f.t / 23) * 3 * k);
   }
 
-  text(ctx, `${v.score[0]}`, s.w / 2 - 50, 44, { size: 40, weight: 700, color: PLAYER[0], blur: 6 });
-  text(ctx, `${v.score[1]}`, s.w / 2 + 50, 44, { size: 40, weight: 700, color: PLAYER[1], blur: 6 });
-  text(ctx, `FIRST TO ${s.pointsToWin}`, s.w / 2, 82, { size: 11, color: MUTE, spacing: 3 });
+  if (s.solo) {
+    text(ctx, `${v.score[0]}`, s.w / 2, 44, { size: 40, weight: 700, color: PLAYER[0], blur: 6 });
+    text(ctx, `KICK ${s.pointsToWin}`, s.w / 2, 82, { size: 11, color: MUTE, spacing: 3 });
+    for (let i = 0; i < s.lives; i++) {
+      heart(ctx, s.w / 2 + (i - (s.lives - 1) / 2) * 26, 106, 8, PLAYER[0], { lost: i >= (v.lives ?? 0) });
+    }
+  } else {
+    text(ctx, `${v.score[0]}`, s.w / 2 - 50, 44, { size: 40, weight: 700, color: PLAYER[0], blur: 6 });
+    text(ctx, `${v.score[1]}`, s.w / 2 + 50, 44, { size: 40, weight: 700, color: PLAYER[1], blur: 6 });
+    text(ctx, `FIRST TO ${s.pointsToWin}`, s.w / 2, 82, { size: 11, color: MUTE, spacing: 3 });
+  }
   if (v.suddenDeath) text(ctx, 'NEXT KICK WINS', s.w / 2, 104, { size: 14, color: ACCENT, spacing: 3 });
 
   s.ledges.forEach((l, i) => ledge(ctx, l, lift(v, s, i), i === 0, s));
   block(ctx, v, s, f.t);
-  for (let p = 0; p < 2; p++) pad(ctx, s.spawns[p], p, v.players[p], s, f.t);
+  for (let p = 0; p < seats; p++) pad(ctx, s.spawns[p], p, v.players[p], s, f.t);
 
   for (const pe of v.pests) {
     for (const dx of [-s.w, 0, s.w]) {
@@ -41,7 +52,7 @@ export function draw(ctx, v, f) {
   for (const d of s.topDucts) duct(ctx, d, true);
   for (const d of s.bottomDucts) duct(ctx, d, false);
 
-  for (let p = 0; p < 2; p++) {
+  for (let p = 0; p < seats; p++) {
     const r = v.players[p];
     if (r.down > 0) continue;
     for (const dx of [-s.w, 0, s.w]) {

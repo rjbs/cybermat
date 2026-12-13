@@ -14,6 +14,9 @@
 // First to five points wins.  After thirty seconds, if someone leads,
 // they win; if not, the next point wins, and a round still level at the
 // limit is a tie.
+//
+// Alone, an exterminator has three lives and the clock to kick three
+// pests.  Losing the last life, or running out of time, loses.
 package pestcontrol
 
 import (
@@ -70,6 +73,8 @@ const (
 	StunTicks    = 60
 
 	PointsToWin = 5
+	SoloKicks   = 3 // what a solo round asks for: five was too many
+	SoloLives   = 3
 	LeadWins    = 30 * game.TickHz // after this, a lead is enough
 	Limit       = 45 * game.TickHz
 )
@@ -80,7 +85,14 @@ var Info = game.Info{
 	Goal:     "Kick!",
 	Controls: "←/→ run · Z jump · bump pests from below, then kick them",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		if opt.Solo {
+			g.solo, g.Lives = true, SoloLives
+		}
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -246,6 +258,10 @@ type Game struct {
 	kind    Kind
 	result  game.Result
 	events  []game.Event // what happened in the last Step
+	// solo is set when only player 0 plays: it has Lives, and wins by
+	// kicking SoloKicks pests before they run out or the clock does.
+	solo  bool
+	Lives int
 }
 
 func New(seed uint64) *Game {
@@ -292,7 +308,7 @@ func (g *Game) Step(in [2]game.Input) {
 	}
 
 	var bumps []bump
-	for p := range g.Players {
+	for p := range g.playing() {
 		if b, ok := g.run(p, in[p]); ok {
 			bumps = append(bumps, b)
 		}
@@ -311,6 +327,15 @@ func (g *Game) Step(in [2]game.Input) {
 	g.Pests = kept
 	g.touch()
 
+	if g.solo {
+		switch {
+		case g.Score[0] >= SoloKicks:
+			g.result = game.Win(0)
+		case g.Lives == 0 || g.Tick >= Limit:
+			g.result = game.Beaten
+		}
+		return
+	}
 	lead := lead(g.Score)
 	switch {
 	case lead >= 0 && (g.Score[lead] >= PointsToWin || g.Tick >= LeadWins):
@@ -318,6 +343,15 @@ func (g *Game) Step(in [2]game.Input) {
 	case g.Tick >= Limit:
 		g.result = game.Tie
 	}
+}
+
+// playing is how many seats are in play: both, or only player 0's when
+// it's alone.
+func (g *Game) playing() int {
+	if g.solo {
+		return 1
+	}
+	return len(g.Players)
 }
 
 // bump is a ledge struck from below by player p, at x.
@@ -454,11 +488,11 @@ func (g *Game) bump(b bump) {
 				jolt(pe)
 			}
 		}
-		if them := &g.Players[1-b.p]; them.On >= 0 {
+		if them := &g.Players[1-b.p]; them.On >= 0 && !g.solo {
 			g.stun(1 - b.p)
 		}
 		// Whoever's standing on the block when it gives out falls.
-		for p := range g.Players {
+		for p := range g.playing() {
 			if r := &g.Players[p]; r.On == BlockAt && g.Uses == 0 {
 				r.On = -1
 			}
@@ -474,7 +508,7 @@ func (g *Game) bump(b bump) {
 			jolt(pe)
 		}
 	}
-	if them := g.Players[1-b.p]; them.On == b.ledge && math.Abs(Across(b.x, them.X)) <= BumpReach {
+	if them := g.Players[1-b.p]; !g.solo && them.On == b.ledge && math.Abs(Across(b.x, them.X)) <= BumpReach {
 		g.stun(1 - b.p)
 	}
 }
@@ -619,7 +653,7 @@ func (g *Game) touch() {
 			continue
 		}
 		who, best := -1, 0.0
-		for p := range g.Players {
+		for p := range g.playing() {
 			r := &g.Players[p]
 			if r.Down > 0 || !touching(*r, *pe) {
 				continue
@@ -659,10 +693,14 @@ func (g *Game) kick(p int, pe *Pest) {
 	g.event(game.Score, p, pe.X, pe.Y-PestH/2)
 }
 
-// down takes player p out of the arena for a while.
+// down takes player p out of the arena for a while, and alone, costs it
+// a life.
 func (g *Game) down(p int) {
 	r := &g.Players[p]
 	g.event(game.Hit, p, r.X, r.Y-PlayerH/2)
+	if g.solo {
+		g.Lives--
+	}
 	r.Down, r.Stun, r.VX, r.VY, r.On = RespawnTicks, 0, 0, 0, -1
 }
 
@@ -722,6 +760,10 @@ type setup struct {
 	ShieldTicks  int           `json:"shieldTicks"`
 	StunTicks    int           `json:"stunTicks"`
 	PointsToWin  int           `json:"pointsToWin"`
+	// Solo is set for a round with player 0 alone, and Lives is how
+	// many it starts with.
+	Solo  bool `json:"solo,omitempty"`
+	Lives int  `json:"lives,omitempty"`
 }
 
 func (g *Game) Setup() any {
@@ -730,6 +772,10 @@ func (g *Game) Setup() any {
 		s := Spawn(p)
 		spawns[p] = [2]float64{s.X, s.Y}
 	}
+	target, lives := PointsToWin, 0
+	if g.solo {
+		target, lives = SoloKicks, SoloLives
+	}
 	return setup{
 		W: W, H: H, Ledges: Ledges, Block: Block, BlockAt: BlockAt, Uses: Uses,
 		TopDucts: TopDucts, BottomDucts: BottomDucts, Spawns: spawns,
@@ -737,7 +783,7 @@ func (g *Game) Setup() any {
 		BumpReach: BumpReach, BulgeTicks: BulgeTicks, PulseTicks: PulseTicks,
 		FlipTicks: FlipTicks, MaxLevel: MaxLevel,
 		RespawnTicks: RespawnTicks, ShieldTicks: ShieldTicks, StunTicks: StunTicks,
-		PointsToWin: PointsToWin,
+		PointsToWin: target, Solo: g.solo, Lives: lives,
 	}
 }
 
@@ -750,6 +796,8 @@ type view struct {
 	Score   [2]int    `json:"score"`
 	// SuddenDeath is set once a lead would win: the next point decides.
 	SuddenDeath bool `json:"suddenDeath"`
+	// Lives is how many player 0 has left, alone.
+	Lives int `json:"lives,omitempty"`
 }
 
 func (g *Game) View() any {
@@ -758,6 +806,7 @@ func (g *Game) View() any {
 		Pests:   append([]Pest{}, g.Pests...),
 		Bulges:  append([]Bulge{}, g.Bulges...),
 		Uses:    g.Uses, Pulse: g.Pulse, Score: g.Score,
-		SuddenDeath: g.Tick >= LeadWins,
+		SuddenDeath: g.Tick >= LeadWins && !g.solo,
+		Lives:       g.Lives,
 	}
 }
