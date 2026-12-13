@@ -1,4 +1,5 @@
-// Stackdown: draws the game's view, two wells side by side, player 0 left.
+// Stackdown: draws the game's view, two wells side by side, player 0 left,
+// or in a solo round player 0's alone with the rows left to clear.
 // The wells' sizes and places come from the round's setup.
 
 import { PLAYER, INK, DIM, MUTE, ACCENT, BG, box, solid, text } from '../style.js';
@@ -76,7 +77,21 @@ function well(ctx, w, p, f) {
 }
 
 export function draw(ctx, v, f) {
+  if (v.solo) {
+    well(ctx, v.wells[0], 0, f);
+    toGo(ctx, v.toGo ?? 0, f);
+    return;
+  }
   v.wells.forEach((w, p) => well(ctx, w, p, f));
+}
+
+// toGo draws a solo round's countdown of lines left to clear, under player
+// 0's next piece.
+function toGo(ctx, n, f) {
+  const { top, wellX } = f.setup;
+  const cx = wellX[0] - 40 - 2 * PREVIEW;
+  text(ctx, 'ROWS TO GO', cx, top + 210, { size: 13, color: MUTE, spacing: 3 });
+  text(ctx, `${n}`, cx, top + 262, { size: 64, weight: 700, color: n > 0 ? INK : PLAYER[0], blur: n > 0 ? 0 : 12 });
 }
 
 // icon draws the game's emblem for a washing machine's window: centred

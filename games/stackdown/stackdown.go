@@ -49,6 +49,9 @@ const (
 	WellInset = 170.0
 )
 
+// SoloLines is how many lines a solo player must clear to win.
+const SoloLines = 10
+
 // junkFor is how many rows of junk clearing n lines at once sends.
 var junkFor = [5]int{0, 0, 1, 2, 4}
 
@@ -58,7 +61,13 @@ var Info = game.Info{
 	Goal:     "Survive!",
 	Controls: "←/→ move, ↑/Z turn, ↓ soft drop, X hard drop",
 	Limit:    Limit,
-	New:      func(seed uint64, _ game.Options) game.Game { return New(seed) },
+	Solo:     true,
+	Halves:   true,
+	New: func(seed uint64, opt game.Options) game.Game {
+		g := New(seed)
+		g.solo = opt.Solo
+		return g
+	},
 	CPU: func(g game.Game, player, skill int, seed uint64) game.CPU {
 		return &CPU{player: player, skill: skills[skill], rng: rand.New(rand.NewPCG(seed, 2))}
 	},
@@ -186,6 +195,7 @@ type Player struct {
 	// player's current piece locks.
 	Pending int
 	Placed  int // pieces locked so far
+	Lines   int // lines cleared so far
 	Out     bool
 
 	Sent  int // rows sent by the last clear that sent any
@@ -205,6 +215,9 @@ type Game struct {
 	P      [2]Player
 	result game.Result
 	events []game.Event // what happened in the last Step
+	// solo is set when only player 0 plays: clear SoloLines lines before
+	// topping out or the limit, with no junk sent or coming in.
+	solo bool
 }
 
 func New(seed uint64) *Game {
@@ -260,6 +273,9 @@ func (g *Game) Step(in [2]game.Input) {
 	// so neither sees the other's clear first.
 	var sent [2]int
 	for p := range g.P {
+		if g.solo && p == 1 {
+			continue
+		}
 		if g.P[p].Flash > 0 {
 			g.P[p].Flash--
 		}
@@ -271,12 +287,21 @@ func (g *Game) Step(in [2]game.Input) {
 		}
 	}
 	for p, n := range sent {
-		if n > 0 {
+		if n > 0 && !g.solo {
 			g.P[1-p].Pending += n
 			g.P[p].Sent, g.P[p].Flash = n, FlashTicks
 		}
 	}
 
+	if g.solo {
+		switch {
+		case g.P[0].Lines >= SoloLines:
+			g.result = game.Win(0)
+		case g.P[0].Out || g.Tick >= Limit:
+			g.result = game.Beaten
+		}
+		return
+	}
 	switch out := [2]bool{g.P[0].Out, g.P[1].Out}; {
 	case out[0] && out[1]:
 		g.result = game.Tie
@@ -396,6 +421,7 @@ func (g *Game) lockPiece(p int) int {
 	}
 	cleared := pl.Board.place(pl.Piece)
 	pl.Placed++
+	pl.Lines += cleared
 	if pl.Pending > 0 {
 		g.event(game.Hit, p, Cols/2, float64(Rows-min(pl.Pending, Rows)))
 		if pl.Board.raise(pl.Pending, g.junk[p]) {
@@ -462,6 +488,10 @@ type wellView struct {
 
 type view struct {
 	Wells [2]wellView `json:"wells"`
+	// Solo is set in a solo round, and ToGo is then how many lines are
+	// left to clear.
+	Solo bool `json:"solo,omitempty"`
+	ToGo int  `json:"toGo,omitempty"`
 }
 
 func (g *Game) View() any {
@@ -481,6 +511,9 @@ func (g *Game) View() any {
 		next := g.kind(pl.Next)
 		w.Next, w.NextBox = turns[next][0], shapes[next].n
 		w.Pending, w.Sent, w.Flash, w.Out = pl.Pending, pl.Sent, pl.Flash, pl.Out
+	}
+	if g.solo {
+		v.Solo, v.ToGo = true, max(0, SoloLines-g.P[0].Lines)
 	}
 	return v
 }

@@ -208,3 +208,45 @@ func TestCPURounds(t *testing.T) {
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Normal, game.Normal}, 0.25)
 	gametest.CheckRounds(t, Info, 100, [2]int{game.Hard, game.Easy}, 0.25)
 }
+
+func TestSolo(t *testing.T) {
+	gametest.CheckSolo(t, Info, 100, game.Normal, 0.6, 0)
+}
+
+// soloEnding sets up a solo round with player 0's board rows, lines
+// already cleared, and a square landed at the right about to lock, with
+// seat 1's well full to the top; it runs one quiet tick at tick, and
+// checks the result and that nothing was sent to seat 1.
+func soloEnding(t *testing.T, name string, tick int, rows []string, lines int, want game.Result) {
+	t.Helper()
+	g := Info.New(1, game.Options{Behind: -1, Solo: true}).(*Game)
+	g.P[0].Board = board(rows...)
+	g.P[0].Piece = g.P[0].Board.drop(Piece{Kind: 1, X: 7})
+	g.P[0].lock = LockDelay
+	g.P[0].Lines = lines
+	for y := range g.P[1].Board {
+		g.P[1].Board[y] = junkRow(0)
+	}
+	g.Tick = tick - 1
+	g.Step([2]game.Input{})
+	if got := g.Result(); got != want {
+		t.Errorf("%s: result %+v, want %+v", name, got, want)
+	}
+	if g.P[1].Pending != 0 {
+		t.Errorf("%s: sent %d junk rows to the empty seat", name, g.P[1].Pending)
+	}
+}
+
+func TestSoloEndings(t *testing.T) {
+	short := []string{"x.........", "x........."}
+	double := []string{"xxxxxxx..x", "xxxxxxx..x"}
+	full := make([]string, Rows)
+	for i := range full {
+		full[i] = "...xxxx..."
+	}
+	soloEnding(t, "still playing", 100, short, 0, game.Ongoing)
+	soloEnding(t, "clearing short of the goal", 100, double, SoloLines-3, game.Ongoing)
+	soloEnding(t, "clearing to the goal", 100, double, SoloLines-2, game.Win(0))
+	soloEnding(t, "topped out", 100, full, 0, game.Beaten)
+	soloEnding(t, "limit", Limit, short, SoloLines-1, game.Beaten)
+}
