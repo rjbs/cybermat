@@ -1,8 +1,10 @@
 // shots.mjs draws the screenshots and icons for the website in docs/, from
 // rounds recorded by tools/shots/record, with the games' own renderers.
+// Given a third directory, it also draws there the previews that the game
+// select shows: each game's play area alone, smaller.
 //
 //   go run ./tools/shots/record ROUNDS
-//   node tools/shots/shots.mjs ROUNDS docs/shots
+//   node tools/shots/shots.mjs ROUNDS docs/shots web/shots
 //
 // It needs @napi-rs/canvas (npm install it in tools/shots).  If FONTS
 // names a directory holding the Chakra Petch TTFs, they're used, so that
@@ -22,12 +24,16 @@ import {
 } from '../../web/style.js';
 import { drawWall } from '../../web/wall.js';
 
-const [rounds, out] = process.argv.slice(2);
+const [rounds, out, previews] = process.argv.slice(2);
 if (!rounds || !out) {
-  console.error('usage: node shots.mjs ROUNDS OUT');
+  console.error('usage: node shots.mjs ROUNDS OUT [PREVIEWS]');
   process.exit(2);
 }
 mkdirSync(out, { recursive: true });
+if (previews) mkdirSync(previews, { recursive: true });
+// PREVIEW_W is how wide a preview is drawn: twice the size the game select
+// shows it at, for sharp screens.
+const PREVIEW_W = 840;
 
 if (process.env.FONTS) {
   for (const f of readdirSync(process.env.FONTS)) {
@@ -88,6 +94,10 @@ const trials = process.env.ONLY
 trials.forEach(([g, at], n) => {
   const round = JSON.parse(readFileSync(join(rounds, `${g.key}.json`), 'utf8'));
   const i = Math.round(at * (round.views.length - 1));
+  const frame = {
+    me: 0, names: NAMES, t: i * 1000 / 60, area: AREA, after: null,
+    setup: round.setup, recent: [],
+  };
   const [c, ctx] = canvas(W, H);
   backdrop(ctx, W, H);
   ctx.save();
@@ -95,11 +105,18 @@ trials.forEach(([g, at], n) => {
   ctx.beginPath();
   ctx.rect(0, 0, AREA.w, AREA.h);
   ctx.clip();
-  renderers[g.key].draw(ctx, round.views[i], {
-    me: 0, names: NAMES, t: i * 1000 / 60, area: AREA, after: null,
-    setup: round.setup, recent: [],
-  });
+  renderers[g.key].draw(ctx, round.views[i], frame);
   ctx.restore();
+  if (previews && !process.env.ONLY) {
+    const k = PREVIEW_W / AREA.w;
+    const p = createCanvas(PREVIEW_W, Math.round(AREA.h * k));
+    const pctx = p.getContext('2d');
+    pctx.scale(k, k);
+    backdrop(pctx, AREA.w, AREA.h);
+    renderers[g.key].draw(pctx, round.views[i], frame);
+    scanlines(pctx, AREA.w, AREA.h);
+    writeFileSync(join(previews, `${g.key}.webp`), p.toBuffer('image/webp', 80));
+  }
   hud(ctx, `ROUND ${(n % 5) + 2}  ·  ${g.name.toUpperCase()}`, INK, 1 - i / g.limit);
   scanlines(ctx, W, H);
   save(c, process.env.ONLY ? `${g.key}-${at}.webp` : `${g.key}.webp`);

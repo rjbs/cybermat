@@ -83,8 +83,12 @@ renderers.  To draw them again, after changing a game or its look:
 
     go run ./tools/shots/record /tmp/rounds
     (cd tools/shots && npm install)
-    FONTS=/path/to/chakra-petch node tools/shots/shots.mjs /tmp/rounds docs/shots
+    FONTS=/path/to/chakra-petch node tools/shots/shots.mjs /tmp/rounds docs/shots web/shots
 
 `FONTS` is optional: a directory with the Chakra Petch TTFs, so the text
 in the screenshots is set as it is in the browser.  `shots.mjs` says how to
 choose a better moment of a round for a game's screenshot.
+
+The third directory, `web/shots`, gets the previews that Custom's game
+select shows, so they're drawn from the same moments.  Redraw them along
+with the site's, or the menu will show a game as it used to look.
