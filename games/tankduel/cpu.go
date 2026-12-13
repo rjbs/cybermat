@@ -15,12 +15,17 @@ type skill struct {
 	trace   bool
 	slop    float64
 	bounces int // ricochets a tracing CPU will try for
+	// dodge is how many substeps ahead the CPU plays out the other tank's
+	// shell, to get out of its way; none, it never dodges.
+	dodge int
+	// dodgeOdds is the chance it tries to dodge any one shell at all.
+	dodgeOdds float64
 }
 
 var skills = []skill{
 	game.Easy:   {react: 20, slop: 0.3},
-	game.Normal: {react: 8, trace: true, bounces: 0},
-	game.Hard:   {react: 3, trace: true, bounces: 1},
+	game.Normal: {react: 8, trace: true, bounces: 0, dodge: 40, dodgeOdds: 0.5},
+	game.Hard:   {react: 3, trace: true, bounces: 1, dodge: 130, dodgeOdds: 1},
 }
 
 type CPU struct {
@@ -34,7 +39,11 @@ type CPU struct {
 	// counts down a spell of reversing out of whatever caught it.
 	stuck, backup int
 	turn          game.Buttons
-	lastX, lastY  float64
+	// seen is the last of the other tank's shells the CPU has noticed,
+	// and dodging whether it means to dodge that one.
+	seen         *Shell
+	dodging      bool
+	lastX, lastY float64
 }
 
 // Think plans every few ticks.  If some heading near its own would put a
@@ -53,6 +62,10 @@ func (c *CPU) Think(gg game.Game) game.Input {
 	if c.backup > 0 {
 		c.backup--
 		in.Held = game.Down | c.turn
+		return in
+	}
+
+	if in, ok := c.dodge(g, me); ok {
 		return in
 	}
 
@@ -116,6 +129,57 @@ func (c *CPU) plan(me, them Tank) {
 	}
 	x, y := route(me.X, me.Y, them.X, them.Y)
 	c.want = nearest(math.Atan2(y-me.Y, x-me.X))
+}
+
+// dodge says how to get out of the way of the other tank's shell, if
+// it's coming within reach in the next few substeps: across its path, to
+// the side the tank is already on, forward or back if the tank faces
+// across it, or else turning first to face across it.
+func (c *CPU) dodge(g *Game, me Tank) (game.Input, bool) {
+	var in game.Input
+	s := g.Shells[1-c.player]
+	if s == nil {
+		return in, false
+	}
+	if s != c.seen {
+		c.seen, c.dodging = s, c.rng.Float64() < c.skill.dodgeOdds
+	}
+	if !c.dodging {
+		return in, false
+	}
+	sh := *s
+	for range c.skill.dodge {
+		if !sh.step(MaxBounces) {
+			return in, false
+		}
+		if math.Hypot(sh.X-me.X, sh.Y-me.Y) >= TankR+ShellR+6 {
+			continue
+		}
+		px, py := -sh.VY, sh.VX
+		if (me.X-sh.X)*px+(me.Y-sh.Y)*py < 0 {
+			px, py = -px, -py
+		}
+		a := Angle(me.Heading)
+		switch dot := (math.Cos(a)*px + math.Sin(a)*py) / ShellSpeed; {
+		case dot > 0.5:
+			in.Held = game.Up
+		case dot < -0.5:
+			in.Held = game.Down
+		default:
+			// Turn toward whichever way across is nearer: forward along
+			// it, or backing along it.
+			d := (nearest(math.Atan2(py, px)) - me.Heading + Headings) % Headings
+			if d > Headings/4 && d < 3*Headings/4 {
+				d = (d + Headings/2) % Headings
+			}
+			in.Held = game.Right
+			if d > Headings/2 {
+				in.Held = game.Left
+			}
+		}
+		return in, true
+	}
+	return in, false
 }
 
 // nearest is the heading closest to angle a.
