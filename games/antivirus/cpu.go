@@ -73,9 +73,9 @@ func (c *CPU) Think(gg game.Game) game.Input {
 	var press game.Buttons
 	switch {
 	case now.Rot != c.target.Rot && (c.target.Rot-now.Rot+4)%4 == 3:
-		press = game.B
+		press = game.A
 	case now.Rot != c.target.Rot:
-		press = game.Up
+		press = game.B
 	case now.X < c.target.X:
 		press = game.Right
 	default:

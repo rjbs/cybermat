@@ -59,7 +59,7 @@ var Info = game.Info{
 	Key:      "antivirus",
 	Name:     "Antivirus",
 	Goal:     "Purge!",
-	Controls: "←/→ move, ↑/Z turn, X turn back, ↓ drop",
+	Controls: "←/→ move, X turn, Z turn back, ↓ drop",
 	Limit:    Limit,
 	Solo:     true,
 	Halves:   true,
@@ -268,10 +268,10 @@ var sides = [2]struct {
 // gravity.  A capsule that can't fall when its time comes locks.
 func (g *Game) control(p int, in game.Input) []uint8 {
 	pl := &g.P[p]
-	if in.Tapped(game.Up | game.A) {
+	if in.Tapped(game.B) {
 		pl.rotate(1)
 	}
-	if in.Tapped(game.B) {
+	if in.Tapped(game.A) {
 		pl.rotate(3)
 	}
 	for i, s := range sides {

@@ -65,23 +65,24 @@ func steer(t *testing.T, name string, rows []string, c Capsule, taps []game.Butt
 
 func TestSteering(t *testing.T) {
 	ag := flat(Amber, Green, 3, 5)
-	L, R, U, B := game.Left, game.Right, game.Up, game.B
+	L, R, U, X, Z := game.Left, game.Right, game.Up, game.B, game.A
 	steer(t, "slides right", nil, ag, []game.Buttons{R, R}, flat(Amber, Green, 5, 5))
 	steer(t, "stops at the left wall", nil, ag, []game.Buttons{L, L, L, L, L}, flat(Amber, Green, 0, 5))
 	steer(t, "stops at the right wall", nil, ag, []game.Buttons{R, R, R, R, R}, flat(Amber, Green, 6, 5))
 	steer(t, "stopped by a virus", []string{"............G...", "................"}, flat(Amber, Green, 3, 14),
 		[]game.Buttons{R, R}, flat(Amber, Green, 4, 14))
-	steer(t, "turns clockwise, left half up", nil, ag, []game.Buttons{U}, upright(Amber, Green, 3, 5))
-	steer(t, "turns twice, halves swapped", nil, ag, []game.Buttons{U, U}, Capsule{Colors: ag.Colors, Rot: 2, X: 3, Y: 5})
-	steer(t, "X turns back", nil, ag, []game.Buttons{B}, Capsule{Colors: ag.Colors, Rot: 3, X: 3, Y: 5})
-	steer(t, "stands up in the top row, a row down", nil, flat(Amber, Green, 3, 0), []game.Buttons{U},
+	steer(t, "turns clockwise, left half up", nil, ag, []game.Buttons{X}, upright(Amber, Green, 3, 5))
+	steer(t, "turns twice, halves swapped", nil, ag, []game.Buttons{X, X}, Capsule{Colors: ag.Colors, Rot: 2, X: 3, Y: 5})
+	steer(t, "up does nothing", nil, ag, []game.Buttons{U}, ag)
+	steer(t, "Z turns back", nil, ag, []game.Buttons{Z}, Capsule{Colors: ag.Colors, Rot: 3, X: 3, Y: 5})
+	steer(t, "stands up in the top row, a row down", nil, flat(Amber, Green, 3, 0), []game.Buttons{X},
 		upright(Amber, Green, 3, 1))
-	steer(t, "lies down off the right wall", nil, upright(Amber, Green, 7, 5), []game.Buttons{U},
+	steer(t, "lies down off the right wall", nil, upright(Amber, Green, 7, 5), []game.Buttons{X},
 		Capsule{Colors: ag.Colors, Rot: 2, X: 6, Y: 5})
 	steer(t, "lies down off a neighbor", []string{"..........g.....", "................"},
-		upright(Amber, Green, 4, 14), []game.Buttons{U}, Capsule{Colors: ag.Colors, Rot: 2, X: 3, Y: 14})
+		upright(Amber, Green, 4, 14), []game.Buttons{X}, Capsule{Colors: ag.Colors, Rot: 2, X: 3, Y: 14})
 	steer(t, "boxed in, won't turn", []string{"......g...g.....", "......g...g....."},
-		upright(Amber, Green, 4, 15), []game.Buttons{U}, upright(Amber, Green, 4, 15))
+		upright(Amber, Green, 4, 15), []game.Buttons{X}, upright(Amber, Green, 4, 15))
 }
 
 // move gives player 0 the board rows, the capsule and junk waiting (as
