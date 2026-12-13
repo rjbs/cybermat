@@ -236,6 +236,21 @@ func (s *series) pause(on bool) bool {
 	return true
 }
 
+// quit quits a paused solo cycle, and says whether it did.  A delicate
+// cycle ends, with its tally shown as for any series that's over; a spin
+// cycle is abandoned, back to waiting for a start.
+func (s *series) quit() bool {
+	if !s.paused {
+		return false
+	}
+	if s.cycle != delicate {
+		return s.lobby()
+	}
+	s.paused = false
+	s.setPhase(Over)
+	return true
+}
+
 // lobby ends a demo, leaves a decided series, or quits a paused solo
 // cycle, going back to waiting for a start, and says whether it did.  A
 // series still being played stays where it is.

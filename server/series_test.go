@@ -691,3 +691,29 @@ func TestDelicate(t *testing.T) {
 	afterDelicate(t, "one game, chosen", []game.Info{won, lost}, []string{"lost"}, 3, 10, true, Intro, 3, 0, "lost")
 	afterDelicate(t, "chosen games need a solo round", []game.Info{stub("duel", 10, 0, 1000), won}, []string{"duel"}, 0, 0, false, Lobby, 0, 0, "")
 }
+
+// afterQuit starts a cycle of a game that never ends, plays a little,
+// pauses if told to, and quits, then checks whether the quit was taken
+// and the phase.
+func afterQuit(t *testing.T, name, mode string, pause, wantOK bool, wantPhase Phase) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		s := testSeries([]game.Info{solo("endless", 0, 0, 100000)})
+		s.startCycle(mode, nil)
+		for range introTicks + 10 {
+			s.step()
+		}
+		if pause {
+			s.pause(true)
+		}
+		if ok := s.quit(); ok != wantOK || s.phase != wantPhase || s.paused {
+			t.Errorf("quit %v, phase %s, paused %v; want %v, %s, false", ok, s.phase, s.paused, wantOK, wantPhase)
+		}
+	})
+}
+
+func TestQuit(t *testing.T) {
+	afterQuit(t, "a delicate cycle ends with its tally", delicate, true, true, Over)
+	afterQuit(t, "a spin cycle is abandoned", spin, true, true, Lobby)
+	afterQuit(t, "not without a pause", delicate, false, false, Play)
+}

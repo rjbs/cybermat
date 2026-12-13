@@ -12,7 +12,7 @@ import (
 // clientMsg is everything a client may send.  Fields not used by a given
 // Type are ignored.
 type clientMsg struct {
-	Type  string       `json:"type"` // buttons, start, attract, lobby, pause, resume, ping
+	Type  string       `json:"type"` // buttons, start, attract, lobby, pause, resume, quit, ping
 	Held  game.Buttons `json:"held"`
 	Skill int          `json:"skill"`
 	// Mode is what a start begins: the machine wall, or a solo cycle,
@@ -208,6 +208,10 @@ func (m *match) handle(player int, msg clientMsg) {
 		}
 	case "lobby":
 		if m.series.lobby() {
+			m.broadcast()
+		}
+	case "quit":
+		if m.series.quit() {
 			m.broadcast()
 		}
 	case "pause", "resume":
